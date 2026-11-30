@@ -13,6 +13,7 @@ export type AssertionTemplate = {
   build: (v: Record<string, string>) => AssertionStep;
 };
 
+const EXECUTION_STATUSES = ["RUNNING", "SUCCEEDED", "FAILED", "TIMED_OUT", "ABORTED"];
 const count = (v: string) => Number(v.trim());
 const COUNT: TemplateField = { key: "count", label: "How many", placeholder: "0", value: "0" };
 
@@ -87,6 +88,27 @@ export const ASSERTION_TEMPLATES: AssertionTemplate[] = [
     }),
   },
   {
+    id: "execution-status",
+    label: "A state machine's latest execution has a status",
+    fields: [
+      {
+        key: "machineArn",
+        label: "State machine ARN",
+        placeholder: "arn:aws:states:… or {{machineArn}}",
+      },
+      { key: "status", label: "Status", placeholder: "SUCCEEDED", value: "SUCCEEDED" },
+    ],
+    build: (v) => ({
+      service: "sfn",
+      operation: "ListExecutions",
+      input: { stateMachineArn: v.machineArn, maxResults: 1 },
+      // the latest first; an execution that is still running is waited for
+      expect: [{ path: "executions[0].status", equals: v.status! }],
+      retries: 20,
+      retryDelayMs: 1000,
+    }),
+  },
+  {
     id: "secret-exists",
     label: "A secret exists",
     fields: [{ key: "secret", label: "Secret name or ARN", placeholder: "app/db-password" }],
@@ -108,5 +130,7 @@ export function assertionStep(id: string, values: Record<string, string>): { ste
   const v = Object.fromEntries(t.fields.map((f) => [f.key, (values[f.key] ?? f.value ?? "").trim()]));
   for (const f of t.fields) if (!v[f.key]) return { error: `${f.label} is required` };
   if ("count" in v && !/^\d{1,9}$/.test(v.count)) return { error: "How many must be a whole number, 0 or more" };
+  if ("status" in v && !EXECUTION_STATUSES.includes(v.status))
+    return { error: `Status is one of ${EXECUTION_STATUSES.join(", ")}` };
   return { step: t.build(v) };
 }

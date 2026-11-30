@@ -34,6 +34,15 @@ const started = {
 function routes(described: object, events: object[], extra: [string, unknown][] = []) {
   return mockFetch([
     ["/sfn/ListStateMachines", opOk({ stateMachines: [{ name: "orders", stateMachineArn: MACHINE }] })],
+    [
+      "/sfn/DescribeStateMachine",
+      opOk({
+        definition: JSON.stringify({
+          StartAt: "Hello",
+          States: { Hello: { Type: "Pass", Next: "W" }, W: { Type: "Wait", Seconds: 2, End: true } },
+        }),
+      }),
+    ],
     ["/sfn/DescribeExecution", opOk({ executionArn: EXEC, name: "run-1", ...described })],
     ["/sfn/GetExecutionHistory", opOk({ events })],
     ...extra,
@@ -69,6 +78,21 @@ describe("ExecutionView", () => {
     const i = fetch.mock.calls.findIndex((_, n) => callInfo(fetch, n).url.includes("/sfn/DescribeExecution"));
     expect(callInfo(fetch, i).body).toEqual({ executionArn: EXEC });
     expect(screen.queryByRole("region", { name: "Why it failed" })).toBeNull();
+  });
+
+  test("the path shows each state it entered with how it ended, and a state it did not reach is not marked", async () => {
+    routes({ status: "RUNNING", input: "{}", startDate: at(0) }, [
+      started,
+      entered(2, "Hello", "{}", "Pass", 0),
+      exited(3, "Hello", "{}", "Pass", 0),
+      entered(4, "W", "{}", "Wait", 0),
+    ]);
+    renderApp(<ExecutionView machine="orders" execution="run-1" />);
+    const path = await screen.findByRole("region", { name: "Path" });
+    expect(within(path).getByText("Hello")).toBeInTheDocument();
+    expect(path).toHaveTextContent("Hello (succeeded)");
+    expect(path).toHaveTextContent("W (running)");
+    expect(path).toHaveTextContent("Start");
   });
 
   test("a failed task says where and why first, explains the role problem, and its row is open with the attempts", async () => {
@@ -109,6 +133,25 @@ describe("ExecutionView", () => {
     expect(row).toHaveTextContent("2 attempts");
     expect(row.querySelector("details")).toHaveAttribute("open");
     expect(row).toHaveTextContent("LambdaFunctionScheduled → LambdaFunctionStarted → LambdaFunctionFailed");
+  });
+
+  test("a failed Choice names the path the input did not have", async () => {
+    const cause =
+      "An error occurred while executing the state 'Check' (entered at the event id #2). Invalid path '$.n': The choice state's condition path references an invalid value.";
+    routes({ status: "FAILED", input: "{}", error: "States.Runtime", cause }, [
+      started,
+      entered(2, "Check", "{}", "Choice", 0),
+      {
+        id: 3,
+        type: "ExecutionFailed",
+        timestamp: at(0),
+        executionFailedEventDetails: { error: "States.Runtime", cause },
+      },
+    ]);
+    renderApp(<ExecutionView machine="orders" execution="run-1" />);
+    const why = await screen.findByRole("region", { name: "Why it failed" });
+    expect(why).toHaveTextContent("“Check” reads $.n, which the input it received does not have");
+    expect(why).toHaveTextContent("guard the choice with IsPresent");
   });
 
   test("a running execution can be stopped, after a confirmation", async () => {

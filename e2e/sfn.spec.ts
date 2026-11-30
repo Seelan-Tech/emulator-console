@@ -55,11 +55,24 @@ test("a state machine: created with its own role, started, listed with its statu
     await expect(page.getByTestId("sfn-states").getByRole("listitem")).toHaveCount(2);
     await expect(page.getByTestId("sfn-states")).toContainText("Hello");
     await expect(page.getByTestId("sfn-states")).toContainText("Done");
+    // the path it took is drawn: the states it entered, with how they ended
+    const path = page.getByRole("region", { name: "Path" });
+    await expect(path).toContainText("Hello (succeeded)");
+    await expect(path).toContainText("Done (succeeded)");
+    // a wide diagram scrolls inside its box: it does not widen the page
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    ).toBe(true);
     const executionUrl = page.url();
     // the machine's page lists it, linked to the execution
     await page.goto(`${base}/${good}`);
     await page.getByRole("tab", { name: "Executions" }).click();
     await expect(page.getByRole("row").filter({ hasText: "SUCCEEDED" })).toHaveCount(1);
+    // the definition drawn, with its transitions as a table
+    await page.getByRole("tab", { name: "Diagram" }).click();
+    await expect(page.getByTestId("sfn-diagram")).toContainText("Hello");
+    const transitions = page.getByTestId("sfn-transitions").getByRole("row");
+    await expect(transitions.filter({ hasText: "Hello" }).filter({ hasText: "Done" })).toHaveCount(1);
 
     // the list knows the machine and how its last execution went
     await page.goto(base);
@@ -129,6 +142,7 @@ test("a state machine: created with its own role, started, listed with its statu
     for (const path of [base, `${base}/${good}`, executionUrl, failedUrl]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      if (path.endsWith(`/${good}`)) await page.getByRole("tab", { name: "Diagram" }).click();
       for (const scheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: scheme });
         const found = (

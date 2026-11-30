@@ -4,7 +4,7 @@ import { arnName, deliversOnEmulator, type Health } from "../sns/logic";
 // functions, which queues are dead-letter queues of others and which rules send events from a bus to what. Pure (no calls, no React): the view feeds it what it
 // read, and the layout turns it into columns.
 
-export type NodeKind = "topic" | "queue" | "function" | "bus" | "other";
+export type NodeKind = "topic" | "queue" | "function" | "bus" | "machine" | "other";
 export type GNode = {
   id: string; // an ARN, or ext:… for something that has none
   kind: NodeKind;
@@ -13,7 +13,7 @@ export type GNode = {
   href?: string;
   ghost?: boolean; // referenced but not found: deleted, or in another region
 };
-export type EdgeKind = "subscription" | "event-source" | "dead-letter" | "rule";
+export type EdgeKind = "subscription" | "event-source" | "dead-letter" | "rule" | "task";
 // What a delivery check can say. A queue, function or topic target is checked; anything else is "not-checked".
 export type EdgeHealth = Health | "pending" | "no-delivery" | "not-checked";
 export type GEdge = {
@@ -23,7 +23,7 @@ export type GEdge = {
   to: string;
   health?: EdgeHealth; // subscriptions and rules
   note?: string;
-  label?: string; // a rule's name
+  label?: string; // a rule's name, or the state of a state machine
   href?: string; // where the connection itself can be edited (a rule's page)
   disabled?: boolean; // a rule that is switched off
 };
@@ -46,6 +46,13 @@ export type FlowInput = {
   }[];
   functions: { name: string; arn: string }[];
   mappings: { id: string; functionArn: string; eventSourceArn: string; state?: string }[];
+  // The state machines, with what their Task states call and whether Step Functions can assume the role they run as.
+  machines?: {
+    name: string;
+    arn: string;
+    roleTrust: boolean | undefined;
+    tasks: { state: string; kind: "lambda" | "sqs" | "sns" | "dynamodb" | "other"; target?: string }[];
+  }[];
   // The rules of every event bus, each with its targets and whether they will receive from it.
   rules?: {
     bus: string;
@@ -173,6 +180,50 @@ export function buildGraph(input: FlowInput): Graph {
         disabled: !r.enabled,
         href: `${input.base}/eventbridge/${encodeURIComponent(r.bus)}/${encodeURIComponent(r.rule)}`,
       });
+
+  // A state machine is a node; each Task state that names its target is a line to it. Only what is known is said: the
+  // role's trust (an untrusted role fails every task) and whether the target exists. What the role is allowed to do
+  // is not read, so a line with neither problem is "not checked".
+  for (const m of input.machines ?? []) {
+    add({
+      id: m.arn,
+      kind: "machine",
+      label: m.name,
+      sub: "state machine",
+      href: `${input.base}/sfn/${encodeURIComponent(m.name)}`,
+    });
+  }
+  for (const m of input.machines ?? []) {
+    const [, , , region = "", account = ""] = m.arn.split(":");
+    for (const t of m.tasks) {
+      const target = t.target;
+      if (!target || t.kind === "other") continue;
+      let to: string;
+      if (t.kind === "dynamodb") {
+        to = `ext:dynamodb:${target}`;
+        if (!nodes.has(to)) add({ id: to, kind: "other", label: target, sub: "DynamoDB table", ghost: true });
+      } else if (t.kind === "lambda") {
+        const fn = target.startsWith("arn:")
+          ? target
+          : (input.functions.find((f) => f.name === target.split(":")[0])?.arn ??
+            `arn:aws:lambda:${region}:${account}:function:${target.split(":")[0]}`);
+        to = ensure(fn);
+      } else if (t.kind === "sqs") {
+        const name = target.split("/").pop() ?? target;
+        to = ensure(input.queues.find((q) => q.name === name)?.arn ?? `arn:aws:sqs:${region}:${account}:${name}`);
+      } else to = ensure(target);
+      const missing = nodes.get(to)?.ghost && t.kind !== "dynamodb";
+      edges.push({
+        id: `task:${m.arn}>${t.state}`,
+        kind: "task",
+        from: m.arn,
+        to,
+        label: t.state,
+        health: missing ? "missing" : m.roleTrust === false ? "needs-permission" : "not-checked",
+        href: `${input.base}/sfn/${encodeURIComponent(m.name)}`,
+      });
+    }
+  }
   return { nodes: [...nodes.values()], edges };
 }
 
@@ -185,13 +236,25 @@ const ROW_GAP = 18;
 const PAD = 16;
 const PARALLEL_GAP = 14;
 
-export type PlacedNode = GNode & { x: number; y: number; layer: number };
-export type PlacedEdge = GEdge & { path: string; mid: { x: number; y: number } };
-export type Layout = { width: number; height: number; nodes: PlacedNode[]; edges: PlacedEdge[]; isolated: GNode[] };
+// What the layout needs of a node and a line, so other diagrams (a state machine's states) can use it too.
+export type LayoutNode = { id: string; label: string };
+export type LayoutEdge = { id: string; from: string; to: string };
+export type PlacedNode<N extends LayoutNode = GNode> = N & { x: number; y: number; layer: number };
+export type PlacedEdge<E extends LayoutEdge = GEdge> = E & { path: string; mid: { x: number; y: number } };
+export type Layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdge> = {
+  width: number;
+  height: number;
+  nodes: PlacedNode<N>[];
+  edges: PlacedEdge<E>[];
+  isolated: N[];
+};
 
 // Columns by the longest path from a source, rows ordered to keep lines from crossing. Nodes with no connection are
 // returned apart: a column of them would only push the connected ones aside.
-export function layout(g: Graph): Layout {
+export function layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdge>(g: {
+  nodes: N[];
+  edges: E[];
+}): Layout<N, E> {
   const connected = new Set(g.edges.flatMap((e) => [e.from, e.to]));
   const nodes = g.nodes.filter((n) => connected.has(n.id));
   const isolated = g.nodes.filter((n) => !connected.has(n.id));
@@ -210,7 +273,7 @@ export function layout(g: Graph): Layout {
     if (!changed) break;
   }
 
-  const columns: GNode[][] = [];
+  const columns: N[][] = [];
   for (const n of [...nodes].sort((a, b) => a.label.localeCompare(b.label))) {
     const l = layer.get(n.id)!;
     (columns[l] ??= []).push(n);
@@ -225,7 +288,7 @@ export function layout(g: Graph): Layout {
   // barycenter sweeps: each node moves toward the average row of the nodes it connects to
   const sweep = (order: number[], dir: "in" | "out") => {
     for (const i of order) {
-      const key = (n: GNode) => {
+      const key = (n: N) => {
         const rs = neighbours(n.id, dir)
           .map((id) => rowOf.get(id))
           .filter((r): r is number => r !== undefined);
@@ -243,7 +306,7 @@ export function layout(g: Graph): Layout {
     sweep([...idx].reverse().slice(1), "out");
   }
 
-  const placed = new Map<string, PlacedNode>();
+  const placed = new Map<string, PlacedNode<N>>();
   columns.forEach((col, l) =>
     col.forEach((n, r) =>
       placed.set(n.id, { ...n, layer: l, x: PAD + l * (NODE_W + COL_GAP), y: PAD + r * (NODE_H + ROW_GAP) }),
@@ -253,12 +316,12 @@ export function layout(g: Graph): Layout {
   // Lines between the same two boxes (two rules sending to one queue) are spread apart, or they would be one line.
   const siblings = new Map<string, string[]>();
   for (const e of g.edges) siblings.set(`${e.from}>${e.to}`, [...(siblings.get(`${e.from}>${e.to}`) ?? []), e.id]);
-  const spread = (e: GEdge) => {
+  const spread = (e: E) => {
     const ids = siblings.get(`${e.from}>${e.to}`)!;
     return (ids.indexOf(e.id) - (ids.length - 1) / 2) * PARALLEL_GAP;
   };
 
-  const placedEdges: PlacedEdge[] = g.edges.map((e) => {
+  const placedEdges: PlacedEdge<E>[] = g.edges.map((e) => {
     const a = placed.get(e.from)!;
     const b = placed.get(e.to)!;
     const off = spread(e);

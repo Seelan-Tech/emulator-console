@@ -408,3 +408,119 @@ test("a hundred separate flows are split and laid out quickly", () => {
   assert.equal(flows.length, 300);
   assert.ok(Date.now() - started < 2000);
 });
+
+// ---- state machines --------------------------------------------------------------------------------------------
+
+const M = (n: string) => `arn:aws:states:us-east-1:000000000000:stateMachine:${n}`;
+
+test("a state machine is a node with a line, named after the state, to each queue, function and topic it calls", () => {
+  const g = buildGraph(
+    input({
+      queues: [queue("jobs")],
+      functions: [{ name: "worker", arn: F("worker") }],
+      topics: [{ arn: T("done"), subscriptions: [] }],
+      machines: [
+        {
+          name: "pipeline",
+          arn: M("pipeline"),
+          roleTrust: true,
+          tasks: [
+            { state: "Enqueue", kind: "sqs", target: "http://localhost:9297/000000000000/jobs" },
+            { state: "Work", kind: "lambda", target: "worker" },
+            { state: "Announce", kind: "sns", target: T("done") },
+            { state: "Save", kind: "dynamodb", target: "results" },
+            { state: "Dynamic", kind: "sqs" }, // the queue comes from the input: no line
+            { state: "Other", kind: "other" },
+          ],
+        },
+      ],
+    }),
+  );
+  const machine = g.nodes.find((n) => n.kind === "machine")!;
+  assert.equal(machine.label, "pipeline");
+  assert.equal(machine.href, "/t/1/sfn/pipeline");
+  const lines = g.edges.filter((e) => e.kind === "task");
+  assert.deepEqual(
+    lines.map((e) => `${e.label} -> ${g.nodes.find((n) => n.id === e.to)!.label} ${e.health}`),
+    [
+      "Enqueue -> jobs not-checked",
+      "Work -> worker not-checked",
+      "Announce -> done not-checked",
+      "Save -> results not-checked",
+    ],
+  );
+  assert.ok(lines.every((e) => e.from === M("pipeline") && e.href === "/t/1/sfn/pipeline"));
+  // the queue and function that were found are not drawn a second time as "not found"
+  assert.equal(g.nodes.filter((n) => n.label === "jobs").length, 1);
+  assert.ok(!g.nodes.find((n) => n.label === "jobs")!.ghost);
+});
+
+test("a role Step Functions cannot assume is a problem on every line; a target that is not there is missing", () => {
+  const g = buildGraph(
+    input({
+      queues: [queue("jobs")],
+      machines: [
+        {
+          name: "m",
+          arn: M("m"),
+          roleTrust: false,
+          tasks: [
+            { state: "A", kind: "sqs", target: "http://h/000000000000/jobs" },
+            { state: "B", kind: "lambda", target: "ghost-fn" },
+          ],
+        },
+        {
+          name: "ok",
+          arn: M("ok"),
+          roleTrust: true,
+          tasks: [{ state: "C", kind: "sqs", target: "http://h/000000000000/nowhere" }],
+        },
+      ],
+    }),
+  );
+  const health = Object.fromEntries(g.edges.map((e) => [e.label, e.health]));
+  // the role is the first thing that goes wrong, but a target that does not exist is the more specific thing to say
+  assert.deepEqual(health, { A: "needs-permission", B: "missing", C: "missing" });
+  assert.ok(g.edges.every((e) => isProblem(e)));
+  const ghost = g.nodes.find((n) => n.label === "ghost-fn")!;
+  assert.equal(ghost.ghost, true);
+  assert.equal(ghost.id, "arn:aws:lambda:us-east-1:000000000000:function:ghost-fn");
+});
+
+test("a role whose trust could not be read is not called a problem", () => {
+  const g = buildGraph(
+    input({
+      queues: [queue("jobs")],
+      machines: [
+        {
+          name: "m",
+          arn: M("m"),
+          roleTrust: undefined,
+          tasks: [{ state: "A", kind: "sqs", target: "http://h/0/jobs" }],
+        },
+      ],
+    }),
+  );
+  assert.equal(g.edges[0]!.health, "not-checked");
+  assert.equal(isProblem(g.edges[0]!), false);
+});
+
+test("a function named with a version or alias, or by ARN, is the function", () => {
+  const g = buildGraph(
+    input({
+      functions: [{ name: "worker", arn: F("worker") }],
+      machines: [
+        {
+          name: "m",
+          arn: M("m"),
+          roleTrust: true,
+          tasks: [
+            { state: "ByAlias", kind: "lambda", target: "worker:live" },
+            { state: "ByArn", kind: "lambda", target: `${F("worker")}:3` },
+          ],
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(new Set(g.edges.map((e) => e.to)), new Set([F("worker")]));
+});

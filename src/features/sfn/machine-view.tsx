@@ -15,6 +15,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { callOp, useMutateOp } from "@/lib/aws-client";
 
+import { DefinitionDiagram } from "./diagram-view";
 import { checkDefinition, roleName, statusVariant, taskTargets } from "./logic";
 import { when } from "./machines";
 import { useRoleTrust } from "./roles";
@@ -124,10 +125,14 @@ export function StateMachineView({ machine }: { machine: string }) {
           <Tabs defaultValue="executions">
             <TabsList>
               <TabsTrigger value="executions">Executions</TabsTrigger>
+              <TabsTrigger value="diagram">Diagram</TabsTrigger>
               <TabsTrigger value="definition">Definition</TabsTrigger>
             </TabsList>
             <TabsContent value="executions">
               <Executions machine={m} onStart={() => setStarting(true)} />
+            </TabsContent>
+            <TabsContent value="diagram">
+              <DefinitionDiagram definition={m.definition} table />
             </TabsContent>
             <TabsContent value="definition">
               <Definition machine={m} />
