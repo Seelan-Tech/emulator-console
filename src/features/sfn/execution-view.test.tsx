@@ -135,6 +135,25 @@ describe("ExecutionView", () => {
     expect(row).toHaveTextContent("LambdaFunctionScheduled → LambdaFunctionStarted → LambdaFunctionFailed");
   });
 
+  test("a failed Choice names the path the input did not have", async () => {
+    const cause =
+      "An error occurred while executing the state 'Check' (entered at the event id #2). Invalid path '$.n': The choice state's condition path references an invalid value.";
+    routes({ status: "FAILED", input: "{}", error: "States.Runtime", cause }, [
+      started,
+      entered(2, "Check", "{}", "Choice", 0),
+      {
+        id: 3,
+        type: "ExecutionFailed",
+        timestamp: at(0),
+        executionFailedEventDetails: { error: "States.Runtime", cause },
+      },
+    ]);
+    renderApp(<ExecutionView machine="orders" execution="run-1" />);
+    const why = await screen.findByRole("region", { name: "Why it failed" });
+    expect(why).toHaveTextContent("“Check” reads $.n, which the input it received does not have");
+    expect(why).toHaveTextContent("guard the choice with IsPresent");
+  });
+
   test("a running execution can be stopped, after a confirmation", async () => {
     const fetch = routes(
       { status: "RUNNING", input: "{}", startDate: at(0) },

@@ -252,7 +252,7 @@ const STATUS = {
 function StateRow({ run }: { run: StateRun }) {
   const s = STATUS[run.status];
   const Icon = s.icon;
-  const hint = explainFailure(run.failure);
+  const hint = explainFailure(run.failure, run.name);
   return (
     <details className="group rounded-md border bg-card" open={run.status === "failed"}>
       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">

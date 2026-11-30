@@ -184,6 +184,29 @@ test("durations are said briefly", () => {
   assert.equal(formatDuration(125_000), "2 min 5 s");
 });
 
+test("a path the input does not have is named, with the state that reads it", () => {
+  const choice = {
+    error: "States.Runtime",
+    cause:
+      "An error occurred while executing the state 'Check' (entered at the event id #2). Invalid path '$.n': The choice state's condition path references an invalid value.",
+  };
+  assert.equal(
+    explainFailure(choice, "Check"),
+    "“Check” reads $.n, which the input it received does not have. Start the execution with an input that has it, or guard the choice with IsPresent.",
+  );
+  assert.match(explainFailure(choice)!, /^This state reads \$\.n/);
+  // not a Choice: no talk of IsPresent
+  const param = explainFailure(
+    {
+      error: "States.Runtime",
+      cause: "The JSONPath '$.order.id' specified for the field 'MessageBody.$' could not be found in the input '{}'",
+    },
+    "Send",
+  )!;
+  assert.match(param, /“Send” reads \$\.order\.id/);
+  assert.doesNotMatch(param, /IsPresent/);
+});
+
 test("known causes are explained; unknown ones are left as they are", () => {
   assert.match(explainFailure({ cause: "x is not authorized to assume the provided role" })!, /trust policy/);
   assert.match(

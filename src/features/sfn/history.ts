@@ -151,8 +151,14 @@ export function formatDuration(msec: number | undefined): string {
 }
 
 // A failure said in plain words, with what to do about it when the cause is a known one.
-export function explainFailure(f: { error?: string; cause?: string } | undefined): string | undefined {
+export function explainFailure(f: { error?: string; cause?: string } | undefined, state?: string): string | undefined {
   const cause = f?.cause ?? "";
+  // a path the state reads (a Choice's Variable, a Parameters path, an InputPath) that the input does not have
+  const path = /Invalid path '([^']+)'|JSONPath '([^']+)'.*could not be found/.exec(cause);
+  if (path)
+    return `${state ? `“${state}”` : "This state"} reads ${path[1] ?? path[2]}, which the input it received does not have. Start the execution with an input that has it${
+      /choice/i.test(cause) ? ", or guard the choice with IsPresent" : ""
+    }.`;
   if (/not authorized to assume the provided role/i.test(cause))
     return "The role this state machine runs as cannot be assumed by states.amazonaws.com. Add that principal to the role's trust policy.";
   const denied = /is not authorized to perform: ([\w:*]+) on resource: (\S+)/.exec(cause);
@@ -182,6 +188,6 @@ export function failureSummary(
     where: run?.name,
     error: f.error ?? (t.end.status === "TIMED_OUT" ? "Timed out" : undefined),
     cause: f.cause,
-    hint: explainFailure(f),
+    hint: explainFailure(f, run?.name),
   };
 }

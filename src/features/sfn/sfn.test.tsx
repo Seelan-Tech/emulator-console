@@ -183,6 +183,23 @@ describe("StateMachineView", () => {
     expect(callInfo(fetch, i).body).toEqual({ stateMachineArn: ARN("orders"), input: "{}" });
   });
 
+  test("the Start dialog opens with an input that has what the definition's choice reads", async () => {
+    routes({
+      trust: true,
+      definition: JSON.stringify({
+        StartAt: "C",
+        States: {
+          C: { Type: "Choice", Choices: [{ Variable: "$.n", NumericGreaterThan: 5, Next: "Y" }], Default: "Y" },
+          Y: { Type: "Succeed" },
+        },
+      }),
+    });
+    renderApp(<StateMachineView machine="orders" />);
+    await userEvent.click((await screen.findAllByRole("button", { name: /Start execution/ }))[0]!);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: /editor|Execution input/i })).toHaveValue('{\n  "n": 6\n}');
+  });
+
   test("a role Step Functions can use says so, and the start dialog has no warning", async () => {
     routes({ trust: true });
     renderApp(<StateMachineView machine="orders" />);

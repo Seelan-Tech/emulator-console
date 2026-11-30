@@ -276,6 +276,47 @@ export const TEMPLATES: Template[] = [
   },
 ];
 
+// An input to start an execution with: what the first choice of each top-level Choice state reads, set to a value that
+// makes that choice true. `{}` when nothing is read. (A starting point to edit, not a promise about the rest.)
+export function suggestInput(text: string): string {
+  let def: { States?: Record<string, State> } | null;
+  try {
+    def = JSON.parse(text) as typeof def;
+  } catch {
+    return "{}";
+  }
+  const input: Record<string, unknown> = {};
+  const set = (path: string, value: unknown) => {
+    const parts = /^\$\.([\w-]+(?:\.[\w-]+)*)$/.exec(path)?.[1]?.split(".");
+    if (!parts) return;
+    let cur = input;
+    for (const part of parts.slice(0, -1)) {
+      const next = cur[part];
+      cur = typeof next === "object" && next !== null ? (next as Record<string, unknown>) : (cur[part] = {});
+    }
+    cur[parts[parts.length - 1]!] ??= value;
+  };
+  const value = (rule: Record<string, unknown>): unknown => {
+    const op =
+      Object.keys(rule).find((k) => /^(String|Numeric|Boolean|Timestamp)/.test(k)) ??
+      (rule.IsPresent !== undefined ? "IsPresent" : "");
+    const v = rule[op];
+    if (op === "IsPresent") return true;
+    if (typeof v === "number")
+      return /GreaterThan(?!Equals)/.test(op) ? v + 1 : /LessThan(?!Equals)/.test(op) ? v - 1 : v;
+    return v ?? "";
+  };
+  const visit = (rule: unknown) => {
+    if (!rule || typeof rule !== "object") return;
+    const r = rule as Record<string, unknown>;
+    if (Array.isArray(r.And)) return void (r.And as unknown[]).forEach(visit);
+    if (typeof r.Variable === "string") set(r.Variable, value(r));
+  };
+  for (const state of Object.values(def?.States ?? {}))
+    if (state && state.Type === "Choice" && Array.isArray(state.Choices)) visit(state.Choices[0]);
+  return Object.keys(input).length ? JSON.stringify(input, null, 2) : "{}";
+}
+
 export const pretty = (definition: object) => JSON.stringify(definition, null, 2);
 
 // A status as a badge colour.

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { CodeEditor } from "@/components/code-editor";
@@ -18,7 +18,7 @@ import {
 import { Input, Label } from "@/components/ui/input";
 import { useMutateOp } from "@/lib/aws-client";
 
-import { startWarnings, validateName } from "./logic";
+import { startWarnings, suggestInput, validateName } from "./logic";
 
 // Starts an execution. What could go wrong is said first (a definition error, a role that cannot be assumed), but the
 // button stays: the emulator is the judge.
@@ -34,8 +34,12 @@ export function StartDialog(props: {
   const router = useRouter();
   const { tid } = useTarget();
   const start = useMutateOp<{ executionArn: string }>("sfn", "StartExecution");
-  const [input, setInput] = useState("{}");
+  const [input, setInput] = useState(() => suggestInput(props.definition));
   const [name, setName] = useState("");
+  // each time the dialog opens it starts from what this definition's choices read
+  useEffect(() => {
+    if (props.open) setInput(suggestInput(props.definition));
+  }, [props.open, props.definition]);
   let inputError: string | null = null;
   try {
     JSON.parse(input);

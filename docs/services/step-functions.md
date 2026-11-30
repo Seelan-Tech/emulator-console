@@ -35,7 +35,7 @@ A machine's **Diagram** tab draws its definition: a **Start** arrow into the fir
 A machine's page has **Executions** and **Definition** tabs.
 
 - **Executions** lists the latest 50 with their status (`RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`, `ABORTED`) and when they started and finished. Each name opens the execution. While one is `RUNNING` the list refreshes every two seconds, then stops. An **Express** machine keeps no history, so it says so instead.
-- **Start execution** takes an input (JSON, checked before it is sent) and an optional name; a unique one is chosen if you leave it empty. It then opens the execution so you can watch it.
+- **Start execution** takes an input (JSON, checked before it is sent). It opens pre-filled with what the definition's choices read: for a Choice on `$.n > 5` the input is `{"n": 6}`, so the first branch runs; it is `{}` when nothing is read. Edit it freely. and an optional name; a unique one is chosen if you leave it empty. It then opens the execution so you can watch it.
 - **Definition** is the editor with **Save definition** (disabled until something changed and there are no errors).
 
 Starting an execution is always a button: it runs the machine, and whatever its tasks call.
@@ -46,7 +46,7 @@ An execution's page shows its status, when it started and finished, how long it 
 
 **States** lists every state it entered, in order, with its kind, how long it took and whether it succeeded, failed or was stopped (in words as well as colour). A state inside a Parallel or Map is indented under it. A Task also shows what it called (`sqs:sendMessage`, or the function's ARN) and, when it was tried more than once, how many **attempts** it took. Open a row for the state's input and output, and the events behind it (`TaskScheduled → TaskStarted → TaskFailed`); a failed state is open already.
 
-When an execution fails, **Why it failed** sits above everything: the state it failed in, the error, the cause as the emulator gave it, and a plain sentence when the cause is a known one: a role that cannot be assumed, a policy that does not allow an action (it names the action and the resource), something a state calls that does not exist, a timeout. A failure that a `Catch` handled does not fail the execution: the state shows its error, and the execution carries on.
+When an execution fails, **Why it failed** sits above everything: the state it failed in, the error, the cause as the emulator gave it, and a plain sentence when the cause is a known one: a role that cannot be assumed, a policy that does not allow an action (it names the action and the resource), something a state calls that does not exist, a path the state reads that the input does not have (it names the state and the path, for example a Choice on `$.n` started with `{}`), a timeout. A failure that a `Catch` handled does not fail the execution: the state shows its error, and the execution carries on.
 
 **Path** draws the same diagram with what this execution did: the states it entered are outlined by how they ended (green succeeded, red failed, blue running, amber stopped, and the word is there for a screen reader), the lines it followed are bold, and the states and lines it did not use are dimmed. A state that ran more than once shows how its last run ended.
 

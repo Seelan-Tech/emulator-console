@@ -7,6 +7,7 @@ import {
   startWarnings,
   STATES_TRUST_POLICY,
   statusVariant,
+  suggestInput,
   taskTargets,
   TEMPLATES,
   trustsStates,
@@ -174,4 +175,48 @@ test("statuses map to a colour", () => {
   assert.equal(statusVariant("ABORTED"), "warning");
   assert.equal(statusVariant("RUNNING"), "default");
   assert.equal(statusVariant(undefined), "outline");
+});
+
+const choiceOf = (...choices: object[]) =>
+  JSON.stringify({
+    StartAt: "C",
+    States: { C: { Type: "Choice", Choices: choices, Default: "D" }, D: { Type: "Succeed" } },
+  });
+
+test("the suggested input has what the first choice reads, set so that the choice is true", () => {
+  assert.equal(suggestInput(JSON.stringify(TEMPLATES[0]!.definition)), "{}");
+  assert.deepEqual(JSON.parse(suggestInput(choiceOf({ Variable: "$.n", NumericGreaterThan: 5, Next: "D" }))), { n: 6 });
+  assert.deepEqual(JSON.parse(suggestInput(choiceOf({ Variable: "$.n", NumericLessThan: 5, Next: "D" }))), { n: 4 });
+  assert.deepEqual(JSON.parse(suggestInput(choiceOf({ Variable: "$.n", NumericEquals: 5, Next: "D" }))), { n: 5 });
+  assert.deepEqual(JSON.parse(suggestInput(choiceOf({ Variable: "$.ok", BooleanEquals: true, Next: "D" }))), {
+    ok: true,
+  });
+  assert.deepEqual(JSON.parse(suggestInput(choiceOf({ Variable: "$.kind", StringEquals: "big", Next: "D" }))), {
+    kind: "big",
+  });
+  assert.deepEqual(JSON.parse(suggestInput(choiceOf({ Variable: "$.a", IsPresent: true, Next: "D" }))), { a: true });
+  // a nested path, and the parts of an And, are all there; only the first choice is followed
+  assert.deepEqual(
+    JSON.parse(
+      suggestInput(
+        choiceOf(
+          {
+            And: [
+              { Variable: "$.order.total", NumericGreaterThanEquals: 10, Next: "D" },
+              { Variable: "$.vip", BooleanEquals: true },
+            ],
+          },
+          { Variable: "$.other", NumericEquals: 1, Next: "D" },
+        ),
+      ),
+    ),
+    { order: { total: 10 }, vip: true },
+  );
+});
+
+test("a suggested input is {} for anything it cannot read", () => {
+  assert.equal(suggestInput("not json"), "{}");
+  assert.equal(suggestInput("{}"), "{}");
+  assert.equal(suggestInput(choiceOf({ Variable: "$.items[0].n", NumericEquals: 1, Next: "D" })), "{}"); // an array path
+  assert.equal(suggestInput(choiceOf({ Not: { Variable: "$.n", NumericEquals: 1 }, Next: "D" })), "{}");
 });
