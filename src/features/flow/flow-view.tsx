@@ -10,6 +10,7 @@ import {
   Globe,
   Inbox,
   RotateCw,
+  Workflow,
 } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
@@ -28,6 +29,7 @@ import {
   type GEdge,
   type GNode,
   isProblem,
+  type Layout,
   layout,
   NODE_H,
   NODE_W,
@@ -41,6 +43,7 @@ const ICON: Record<NodeKind, typeof Bell> = {
   queue: Inbox,
   function: FunctionSquare,
   bus: CalendarClock,
+  machine: Workflow,
   other: Globe,
 };
 const KIND: Record<NodeKind, string> = {
@@ -48,6 +51,7 @@ const KIND: Record<NodeKind, string> = {
   queue: "SQS queue",
   function: "Lambda function",
   bus: "Event bus",
+  machine: "State machine",
   other: "Outside",
 };
 
@@ -68,9 +72,9 @@ export function edgeLook(e: Pick<GEdge, "kind" | "health" | "note" | "label" | "
   if (e.kind === "event-source")
     return { label: e.note ? `triggers (${e.note})` : "triggers", tone: "text-foreground", dashed: false };
   const h = HEALTH_LOOK[e.health ?? "unknown"] ?? HEALTH_LOOK.unknown!;
-  if (e.kind === "rule") {
-    // a rule says its own name; a rule that is switched off is greyed, whatever its target would do
-    const name = `${e.label ?? "rule"}${e.disabled ? " (disabled)" : ""}`;
+  if (e.kind === "rule" || e.kind === "task") {
+    // a rule says its own name, a task the name of its state; a rule that is switched off is greyed, whatever its target would do
+    const name = `${e.label ?? e.kind}${e.disabled ? " (disabled)" : ""}`;
     return {
       label: `${name}: ${h.label}`,
       tone: e.disabled ? "text-muted-foreground" : h.tone,
@@ -91,8 +95,8 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 
 // What the diagram writes on a line: a rule is just its name (the table and the tooltip say the rest), the rest are as is.
 export function lineLabel(e: Pick<GEdge, "kind" | "health" | "note" | "label" | "disabled">): string {
-  if (e.kind !== "rule") return edgeLook(e).label;
-  return `${clip(e.label ?? "rule", 18)}${e.disabled ? " (off)" : ""}`;
+  if (e.kind !== "rule" && e.kind !== "task") return edgeLook(e).label;
+  return `${clip(e.label ?? e.kind, 18)}${e.disabled ? " (off)" : ""}`;
 }
 
 // Up to this many groups are all open; beyond that only those with a problem are, the rest open on a click.
@@ -203,7 +207,9 @@ export function FlowView() {
                 <span className="text-destructive">╌ endpoint missing</span>
                 <span>╌ dead letters / will not deliver / pending</span>
                 <span className="text-foreground">━ triggers</span>
-                <span>rule lines carry the rule&apos;s name, grey when it is disabled</span>
+                <span>
+                  rule and task lines carry the rule&apos;s or state&apos;s name, grey when a rule is disabled
+                </span>
               </div>
             </>
           )}
@@ -308,7 +314,7 @@ function FlowCard({ flow, problemsOnly, defaultOpen }: { flow: Flow; problemsOnl
   );
 }
 
-function FlowDiagram({ placed, dim }: { placed: ReturnType<typeof layout>; dim: boolean }) {
+function FlowDiagram({ placed, dim }: { placed: Layout; dim: boolean }) {
   const arrow = `arrow-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
     <svg

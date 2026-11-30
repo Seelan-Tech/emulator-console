@@ -26,6 +26,10 @@ The Create dialog lists only the roles that trust Step Functions and says how ma
 
 On a machine's page the role is marked **Step Functions can use it** or **Step Functions cannot assume it**. When it cannot and the machine has a Task state, the page says which will fail and why, and so does **Start execution** before it runs. It does not stop you: start it anyway to see the failure. A missing permission cannot be seen in advance; it shows up in the execution, with the action named.
 
+## The diagram
+
+A machine's **Diagram** tab draws its definition: a **Start** arrow into the first state, a box per state (with its kind and what it does: the function or integration a Task calls, how long a Wait waits, how many choices a Choice has), and a line for every way a state can go next. A line from a Choice says its condition (`$.n > 5`), the default says **default**, and a `Catch` is a dashed red line saying which errors it catches. A **Parallel**'s branches and a **Map**'s iterator are drawn as small diagrams of their own, under the one that holds them. A state nothing leads to is listed as **Not reachable**. Below the drawing a table lists the same transitions, for a screen reader or to copy a name.
+
 ## Executions
 
 A machine's page has **Executions** and **Definition** tabs.
@@ -44,8 +48,12 @@ An execution's page shows its status, when it started and finished, how long it 
 
 When an execution fails, **Why it failed** sits above everything: the state it failed in, the error, the cause as the emulator gave it, and a plain sentence when the cause is a known one: a role that cannot be assumed, a policy that does not allow an action (it names the action and the resource), something a state calls that does not exist, a timeout. A failure that a `Catch` handled does not fail the execution: the state shows its error, and the execution carries on.
 
+**Path** draws the same diagram with what this execution did: the states it entered are outlined by how they ended (green succeeded, red failed, blue running, amber stopped, and the word is there for a screen reader), the lines it followed are bold, and the states and lines it did not use are dimmed. A state that ran more than once shows how its last run ended.
+
 Only the first 3,000 events are read; an execution with more says so, and the rest is available through `GetExecutionHistory` in the [operation runner](other-services.md).
 
-## Not here yet
+## In Message flow and in fixtures
 
-A diagram of the definition, with the path an execution took, and state machines in [Message flow](../message-flow.md) are planned.
+Each state machine is a box in [Message flow](../message-flow.md), with a line named after the Task state to the queue, function or topic it calls (and a DynamoDB table by name). The line says **needs permission** when the machine's role cannot be assumed by Step Functions, **endpoint missing** when the target does not exist, and **not checked** otherwise: the role's permissions are not read, so a missing policy still only shows up in the execution. A task whose target comes from its input (`QueueUrl.$`) has no line.
+
+In a [fixture](../fixtures.md), **Add an assertion…** offers **A state machine's latest execution has a status**: it reads the latest execution of a machine and checks its status (`SUCCEEDED` unless you change it), retrying for up to 20 seconds so a run that is still going is waited for.

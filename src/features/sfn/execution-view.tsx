@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { callOp, useMutateOp } from "@/lib/aws-client";
 
+import { DefinitionDiagram } from "./diagram-view";
 import {
   buildTimeline,
   explainFailure,
@@ -67,6 +68,13 @@ export function ExecutionView({ machine, execution }: { machine: string; executi
       }
       if (!machineArn) return null;
       const arn = executionArn(machineArn, execution);
+      const { definition } = await callOp<{ definition?: string }>(
+        tid,
+        "sfn",
+        "DescribeStateMachine",
+        { stateMachineArn: machineArn },
+        region,
+      );
       const described = await callOp<Execution>(tid, "sfn", "DescribeExecution", { executionArn: arn }, region);
       const events: HistoryEvent[] = [];
       let next: string | undefined;
@@ -84,7 +92,7 @@ export function ExecutionView({ machine, execution }: { machine: string; executi
         if (!next) break;
         more = page === MAX_PAGES - 1;
       }
-      return { described, events, more };
+      return { described, events, more, definition };
     },
     // a running execution is watched until it finishes
     refetchInterval: (q) => (q.state.data?.described.status === "RUNNING" ? 2000 : false),
@@ -125,7 +133,7 @@ export function ExecutionView({ machine, execution }: { machine: string; executi
       ) : !d || !timeline ? (
         <EmptyState title="No such execution" description={`“${execution}” was not found on “${machine}”.`} />
       ) : (
-        <div className="grid gap-5">
+        <div className="grid min-w-0 gap-5 [&>*]:min-w-0">
           <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
             <div className="flex items-center gap-2">
               <dt className="text-muted-foreground">Status</dt>
@@ -150,7 +158,7 @@ export function ExecutionView({ machine, execution }: { machine: string; executi
             <div className="flex items-center gap-1">
               <dt className="sr-only">ARN</dt>
               <dd className="flex items-center gap-1">
-                <span className="max-w-xs truncate font-mono text-xs">{d.described.executionArn}</span>
+                <span className="max-w-[16rem] truncate font-mono text-xs">{d.described.executionArn}</span>
                 <CopyButton value={d.described.executionArn} label="Copy ARN" />
               </dd>
             </div>
@@ -174,6 +182,13 @@ export function ExecutionView({ machine, execution }: { machine: string; executi
             <Payload title="Input" text={d.described.input ?? timeline.input} />
             <Payload title="Output" text={d.described.output} empty={running ? "Not finished yet" : "No output"} />
           </div>
+
+          {d.definition && (
+            <section aria-label="Path">
+              <h2 className="mb-2 text-sm font-semibold">Path</h2>
+              <DefinitionDiagram definition={d.definition} runs={timeline.states} />
+            </section>
+          )}
 
           <section aria-label="States">
             <h2 className="mb-2 text-sm font-semibold">States ({timeline.states.length})</h2>

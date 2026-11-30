@@ -237,3 +237,79 @@ test("the message flow draws a bus's rules to their targets, named after the rul
     for (const url of Object.values(urls)) await call("sqs", "DeleteQueue", { QueueUrl: url }).catch(() => {});
   }
 });
+
+test("the message flow draws a state machine's tasks to what they call, and says when its role cannot be assumed", async ({
+  page,
+  target,
+  call,
+}) => {
+  const names = {
+    queue: uniq("e2e-flow-sq"),
+    bad: uniq("e2e-flow-badm"),
+    good: uniq("e2e-flow-goodm"),
+    badRole: uniq("e2e-flow-badr"),
+    goodRole: uniq("e2e-flow-goodr"),
+  };
+  const trust = (service: string) =>
+    JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [{ Effect: "Allow", Principal: { Service: service }, Action: "sts:AssumeRole" }],
+    });
+  let queueUrl = "";
+  const machines: string[] = [];
+  try {
+    queueUrl = (await call("sqs", "CreateQueue", { QueueName: names.queue })).QueueUrl;
+    const badRole = (
+      await call("iam", "CreateRole", {
+        RoleName: names.badRole,
+        AssumeRolePolicyDocument: trust("lambda.amazonaws.com"),
+      })
+    ).Role.Arn;
+    const goodRole = (
+      await call("iam", "CreateRole", {
+        RoleName: names.goodRole,
+        AssumeRolePolicyDocument: trust("states.amazonaws.com"),
+      })
+    ).Role.Arn;
+    const definition = JSON.stringify({
+      StartAt: "Enqueue",
+      States: {
+        Enqueue: {
+          Type: "Task",
+          Resource: "arn:aws:states:::sqs:sendMessage",
+          Parameters: { QueueUrl: queueUrl, MessageBody: "x" },
+          End: true,
+        },
+      },
+    });
+    for (const [name, roleArn] of [
+      [names.bad, badRole],
+      [names.good, goodRole],
+    ] as const) {
+      await call("sfn", "CreateStateMachine", { name, definition, roleArn });
+      machines.push(name);
+    }
+
+    await page.goto(`/t/${target.tid}/flow`);
+    const row = (machine: string) =>
+      page.getByTestId("flow-table").getByRole("row").filter({ hasText: machine }).filter({ hasText: names.queue });
+    // a role that Step Functions cannot assume: a problem; one that it can: nothing is claimed about the permissions
+    await expect(row(names.bad)).toContainText("Enqueue: needs permission");
+    await expect(row(names.good)).toContainText("Enqueue: not checked");
+    // the machine is a box of its own, and its line links to its page
+    await expect(
+      page.getByTestId("flow-card").filter({ hasText: names.bad }).getByTestId("flow-diagram"),
+    ).toContainText("Enqueue");
+    await row(names.bad).getByRole("link", { name: "Enqueue: needs permission" }).click();
+    await expect(page).toHaveURL(new RegExp(`/sfn/${names.bad}$`));
+  } finally {
+    for (const name of machines) {
+      const arn = (await call("sfn", "ListStateMachines", {}).catch(() => ({ stateMachines: [] }))).stateMachines?.find(
+        (m: { name: string }) => m.name === name,
+      )?.stateMachineArn;
+      if (arn) await call("sfn", "DeleteStateMachine", { stateMachineArn: arn }).catch(() => {});
+    }
+    for (const r of [names.badRole, names.goodRole]) await call("iam", "DeleteRole", { RoleName: r }).catch(() => {});
+    if (queueUrl) await call("sqs", "DeleteQueue", { QueueUrl: queueUrl }).catch(() => {});
+  }
+});

@@ -242,6 +242,28 @@ describe("StateMachineView", () => {
     );
   });
 
+  test("the Diagram tab draws the definition and lists its transitions as a table", async () => {
+    routes({
+      trust: true,
+      definition: JSON.stringify({
+        StartAt: "C",
+        States: {
+          C: { Type: "Choice", Choices: [{ Variable: "$.ok", BooleanEquals: true, Next: "Yes" }], Default: "No" },
+          Yes: { Type: "Succeed" },
+          No: { Type: "Fail", Error: "Nope" },
+        },
+      }),
+    });
+    renderApp(<StateMachineView machine="orders" />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Diagram" }));
+    const table = await screen.findByTestId("sfn-transitions");
+    const rows = within(table)
+      .getAllByRole("row")
+      .map((r) => r.textContent);
+    expect(rows).toEqual(["FromToWhen", "StartCstart", "CYes$.ok = true", "CNodefault"]);
+    expect(screen.getByTestId("sfn-diagram")).toHaveTextContent("Choice · 1 choices");
+  });
+
   test("a machine that does not exist says so", async () => {
     mockFetch([["/sfn/ListStateMachines", opOk({ stateMachines: [] })]]);
     renderApp(<StateMachineView machine="ghost" />);

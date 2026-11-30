@@ -45,6 +45,9 @@ function routes(over: Record<string, unknown> = {}) {
     ],
     ["/lambda/ListFunctions", opOk({ Functions: [] })],
     ["/lambda/ListEventSourceMappings", over.mappings ?? opOk({ EventSourceMappings: [] })],
+    ["/sfn/ListStateMachines", over.machines ?? opOk({ stateMachines: [] })],
+    ["/sfn/DescribeStateMachine", over.describe ?? opOk({})],
+    ["/iam/GetRole", over.role ?? opOk({})],
     ["/eventbridge/ListEventBuses", over.buses ?? opOk({ EventBuses: [] })],
     ["/eventbridge/ListRules", over.rules ?? opOk({ Rules: [] })],
     ["/eventbridge/ListTargetsByRule", over.targets ?? opOk({ Targets: [] })],
@@ -216,6 +219,43 @@ describe("rules in the flow", () => {
     expect(lineLabel({ kind: "dead-letter" })).toBe("dead letters");
   });
 
+  test("a state machine's tasks are lines to what they call; a role Step Functions cannot assume needs permission", async () => {
+    const MACHINE = "arn:aws:states:us-east-1:000000000000:stateMachine:pipeline";
+    routes({
+      machines: opOk({ stateMachines: [{ name: "pipeline", stateMachineArn: MACHINE }] }),
+      describe: opOk({
+        roleArn: "arn:aws:iam::000000000000:role/plain",
+        definition: JSON.stringify({
+          StartAt: "Send",
+          States: {
+            Send: {
+              Type: "Task",
+              Resource: "arn:aws:states:::sqs:sendMessage",
+              Parameters: { QueueUrl: "http://e/0/billing", MessageBody: "x" },
+              End: true,
+            },
+          },
+        }),
+      }),
+      role: opOk({
+        Role: {
+          AssumeRolePolicyDocument: JSON.stringify({
+            Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" } }],
+          }),
+        },
+      }),
+    });
+    renderApp(<FlowView />);
+    const table = await screen.findByTestId("flow-table");
+    const row = within(table).getByText("Send: needs permission").closest("tr")!;
+    expect(row).toHaveTextContent("pipeline");
+    expect(row).toHaveTextContent("billing");
+    expect(within(row).getByRole("link", { name: "Send: needs permission" })).toHaveAttribute(
+      "href",
+      "/t/t1/sfn/pipeline",
+    );
+  });
+
   test("a rule's lines say so in words and the colour follows what is wrong", () => {
     expect(edgeLook({ kind: "rule", label: "audit", health: "delivers" })).toMatchObject({
       label: "audit: delivers",
@@ -230,6 +270,16 @@ describe("rules in the flow", () => {
     });
     expect(edgeLook({ kind: "rule", health: "not-checked" }).label).toBe("rule: not checked");
   });
+});
+
+test("a task line says its state's name and what is wrong, like a rule's", () => {
+  expect(edgeLook({ kind: "task", label: "Enqueue", health: "needs-permission" })).toMatchObject({
+    label: "Enqueue: needs permission",
+    tone: "text-warning-text",
+    dashed: true,
+  });
+  expect(edgeLook({ kind: "task", label: "Enqueue", health: "not-checked" }).label).toBe("Enqueue: not checked");
+  expect(lineLabel({ kind: "task", label: "A-very-long-state-name-indeed" })).toBe("A-very-long-state…");
 });
 
 test("every kind of line says what it is in words", () => {

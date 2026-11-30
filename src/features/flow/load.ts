@@ -2,6 +2,7 @@ import { callOp } from "@/lib/aws-client";
 
 import { inspectTarget } from "../eventbridge/health";
 import { targetHealth, targetKind } from "../eventbridge/logic";
+import { taskTargets, trustsStates } from "../sfn/logic";
 import { inspect } from "../sns/health";
 import { arnRegion, type Health, subscriptionHealth } from "../sns/logic";
 import { counts } from "../sqs/logic";
@@ -230,6 +231,55 @@ export async function loadFlow(
     return out;
   });
 
+  // Every state machine with what its Task states call, and whether Step Functions can assume the role it runs as
+  // (one GetRole per role).
+  const machines = await soft("Step Functions", [] as NonNullable<Parts["machines"]>, async () => {
+    const listed = await all<{ name: string; stateMachineArn: string }>(async (nextToken) => {
+      const r = await callOp<{ stateMachines?: { name: string; stateMachineArn: string }[]; nextToken?: string }>(
+        tid,
+        "sfn",
+        "ListStateMachines",
+        nextToken ? { nextToken } : {},
+        region,
+      );
+      return { items: r.stateMachines ?? [], next: r.nextToken };
+    });
+    const trust = new Map<string, boolean | undefined>();
+    const out: NonNullable<Parts["machines"]> = [];
+    for (const [i, m] of listed.entries()) {
+      progress(`Reading state machines: ${i + 1} of ${listed.length}`);
+      const d = await callOp<{ definition?: string; roleArn?: string }>(
+        tid,
+        "sfn",
+        "DescribeStateMachine",
+        { stateMachineArn: m.stateMachineArn },
+        region,
+      );
+      const role = d.roleArn;
+      if (role && !trust.has(role)) {
+        try {
+          const { Role } = await callOp<{ Role?: { AssumeRolePolicyDocument?: string } }>(
+            tid,
+            "iam",
+            "GetRole",
+            { RoleName: role.split("/").pop() },
+            region,
+          );
+          trust.set(role, trustsStates(Role?.AssumeRolePolicyDocument));
+        } catch {
+          trust.set(role, undefined);
+        }
+      }
+      out.push({
+        name: m.name,
+        arn: m.stateMachineArn,
+        roleTrust: role ? trust.get(role) : undefined,
+        tasks: taskTargets(d.definition ?? ""),
+      });
+    }
+    return out;
+  });
+
   return {
     parts: {
       topics,
@@ -245,6 +295,7 @@ export async function loadFlow(
       functions,
       mappings,
       rules,
+      machines,
     },
     warnings,
   };

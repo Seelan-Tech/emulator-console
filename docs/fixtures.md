@@ -132,7 +132,7 @@ Each check has a `path` into the response (as in [`capture`](#variables)) and ex
 
 #### Adding an assertion
 
-Since 0.5.0. Under the steps, **Add an assertion…** offers ready-made ones: a queue has N messages, a table has N items, an S3 object exists, a Lambda function is `Active`, an SNS topic has N subscriptions, a secret exists. Choose one, fill in the names (a `{{variable}}` works for an id an earlier step kept) and **Add to steps** appends it, with `retries` that suit it, to the end of the JSON. **Save** keeps it. A template is only a starting point: edit the JSON to change the check.
+Since 0.5.0. Under the steps, **Add an assertion…** offers ready-made ones: a queue has N messages, a table has N items, an S3 object exists, a Lambda function is `Active`, an SNS topic has N subscriptions, a state machine's latest execution has a status, a secret exists. Choose one, fill in the names (a `{{variable}}` works for an id an earlier step kept) and **Add to steps** appends it, with `retries` that suit it, to the end of the JSON. **Save** keeps it. A template is only a starting point: edit the JSON to change the check.
 
 #### In the history
 

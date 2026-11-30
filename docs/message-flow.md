@@ -1,6 +1,6 @@
 # Message flow
 
-Since 0.5.0. **Message flow**, at the top of a target's sidebar (or **Go to** in the [command palette](command-palette.md)), draws how messages move between the services you have: which topics deliver to which queues and functions, which queues trigger which functions, which queues are dead-letter queues of others, and which rules send events from an event bus to what.
+Since 0.5.0. **Message flow**, at the top of a target's sidebar (or **Go to** in the [command palette](command-palette.md)), draws how messages move between the services you have: which topics deliver to which queues and functions, which queues trigger which functions, which queues are dead-letter queues of others, which rules send events from an event bus to what, and which [state machines](services/step-functions.md) call what.
 
 ## Reading the diagram
 
@@ -15,6 +15,7 @@ Columns run from sources on the left to consumers on the right. A box is a resou
 | **pending confirmation** | A subscription that has not been confirmed. |
 | **triggers** | A Lambda event source mapping: the queue (or stream) invokes the function. A mapping that is not `Enabled` says so. |
 | **dead letters** (dashed grey) | The queue's redrive policy sends failed messages to this queue. |
+| a **Task state's name** (a [Step Functions](services/step-functions.md) state machine) | A line from a state machine to the queue, function, topic or table one of its Task states calls. **needs permission** means Step Functions cannot assume the machine's role, so every task fails; **endpoint missing** means the target does not exist. Otherwise it says **not checked**: whether the role's policy allows the call is not read (an execution that fails says it). A task whose target comes from its input has no line. |
 | a **rule's name** (an [EventBridge](services/eventbridge.md) rule) | A line from an event bus to one of the rule's targets. Its colour is the same delivery check as the target's **Delivery** column: green delivers, dashed amber needs permission, dashed red target missing, grey not checked (a target that is not a queue, function or topic). A rule that is switched off is grey and says **off**. The line itself is the rule's name, shortened; hover it for the full words, and the table below has them. |
 
 A dashed box is something a connection names but this region does not have. An event bus is drawn once it has a rule; a bus whose rules have no target is listed under **Not connected**, and two rules that send to the same target are drawn as two lines. A rule can also send to another bus. A queue shows how many messages are waiting, in flight or delayed.

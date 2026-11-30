@@ -22,6 +22,8 @@ const sample: Record<string, string> = {
   fn: "f",
   topicArn: "arn:aws:sns:us-east-1:1:t",
   secret: "s",
+  machineArn: "arn:aws:states:us-east-1:1:stateMachine:m",
+  status: "SUCCEEDED",
 };
 
 test("every template builds a step that the schema accepts and Check finds no problem with", async () => {
@@ -67,4 +69,21 @@ test("the summary counts the assertions that ran and the ones that held", () => 
     held: 1,
   });
   assert.deepEqual(assertionSummary([{ ok: true }]), { total: 0, held: 0 });
+});
+
+test("the execution template reads the latest execution and checks its status, and refuses a status that does not exist", () => {
+  const ok = assertionStep("execution-status", {
+    machineArn: "arn:aws:states:us-east-1:1:stateMachine:m",
+    status: "FAILED",
+  });
+  assert.ok("step" in ok);
+  assert.deepEqual(ok.step.input, { stateMachineArn: "arn:aws:states:us-east-1:1:stateMachine:m", maxResults: 1 });
+  assert.deepEqual(ok.step.expect, [{ path: "executions[0].status", equals: "FAILED" }]);
+  // the status is SUCCEEDED unless it is changed
+  const d = assertionStep("execution-status", { machineArn: "arn" });
+  assert.ok("step" in d);
+  assert.deepEqual(d.step.expect, [{ path: "executions[0].status", equals: "SUCCEEDED" }]);
+  const bad = assertionStep("execution-status", { machineArn: "arn", status: "DONE" });
+  assert.ok("error" in bad);
+  assert.match(bad.error, /Status is one of/);
 });
