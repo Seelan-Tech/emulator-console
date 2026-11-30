@@ -18,6 +18,8 @@
   --accent: oklch(0.945 0.012 262);
   --accent-foreground: oklch(0.25 0.04 262);
   --destructive: oklch(0.55 0.22 27);
+  /* red text on the badge's pale red fill needs a little more than --destructive */
+  --destructive-text: oklch(0.48 0.21 27);
   --success: oklch(0.45 0.14 150);
   --warning: oklch(0.68 0.15 75);
   --warning-text: oklch(0.5 0.12 70); /* --warning is for fills and icons: too light for text on white */
@@ -41,6 +43,7 @@
   --accent: oklch(0.29 0.03 262);
   --accent-foreground: oklch(0.95 0.005 260);
   --destructive: oklch(0.65 0.2 25);
+  --destructive-text: oklch(0.65 0.2 25);
   --success: oklch(0.72 0.16 150);
   --warning: oklch(0.8 0.14 80);
   --warning-text: oklch(0.8 0.14 80);
@@ -63,6 +66,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-text: var(--destructive-text);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-warning-text: var(--warning-text);

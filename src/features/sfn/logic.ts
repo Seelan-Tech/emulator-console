@@ -45,7 +45,7 @@ export function trustsStates(document: string | undefined): boolean | undefined 
     if (s?.Effect !== "Allow") return false;
     if (s.Principal === "*") return true;
     const p = s.Principal as { Service?: unknown; AWS?: unknown } | undefined;
-    return many(p?.Service).includes(STATES_SERVICE) || many(p?.AWS).includes("*");
+    return many(p?.Service).some((v) => v === STATES_SERVICE) || many(p?.AWS).some((v) => v === "*");
   });
 }
 
