@@ -290,7 +290,7 @@ export function QueryBuilder({
       {showRequest && (
         <div className="grid gap-2" data-testid="request-preview">
           {previewError ? (
-            <p className="text-xs text-warning">{previewError}</p>
+            <p className="text-xs text-warning-text">{previewError}</p>
           ) : (
             <>
               <div className="relative rounded-md border bg-muted/40">

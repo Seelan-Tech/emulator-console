@@ -342,7 +342,7 @@ export function DynamoTableView({ table }: { table: string }) {
             <CodeEditor value={editing.text} onChange={(v) => setEditing({ ...editing, text: v })} height="55vh" />
           )}
           {keyChanged && (
-            <p className="text-xs text-warning">
+            <p className="text-xs text-warning-text">
               The key changed: saving creates a new item and leaves the original in place.
             </p>
           )}
