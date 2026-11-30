@@ -38,7 +38,7 @@ export const SERVICES: ServiceMeta[] = [
   { id: "eventbridge", label: "EventBridge", group: "Messaging", icon: CalendarClock, native: "eventbridge" },
   { id: "kinesis", label: "Kinesis", group: "Messaging", icon: Waves },
   { id: "lambda", label: "Lambda", group: "Compute", icon: FunctionSquare, native: "lambda" },
-  { id: "sfn", label: "Step Functions", group: "Compute", icon: Workflow },
+  { id: "sfn", label: "Step Functions", group: "Compute", icon: Workflow, native: "sfn" },
   { id: "ec2", label: "EC2", group: "Compute", icon: Server },
   { id: "secretsmanager", label: "Secrets Manager", group: "Security", icon: Lock, native: "secrets" },
   { id: "kms", label: "KMS", group: "Security", icon: KeySquare },

@@ -1,0 +1,108 @@
+"use client";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { CodeEditor } from "@/components/code-editor";
+import { Spinner } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input, Label } from "@/components/ui/input";
+import { useMutateOp } from "@/lib/aws-client";
+
+import { startWarnings, validateName } from "./logic";
+
+// Starts an execution. What could go wrong is said first (a definition error, a role that cannot be assumed), but the
+// button stays: the emulator is the judge.
+export function StartDialog(props: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  machineArn: string;
+  definition: string;
+  role?: string;
+  roleTrust: boolean | undefined;
+}) {
+  const start = useMutateOp<{ executionArn: string }>("sfn", "StartExecution");
+  const [input, setInput] = useState("{}");
+  const [name, setName] = useState("");
+  let inputError: string | null = null;
+  try {
+    JSON.parse(input);
+  } catch (e) {
+    inputError = `The input is not valid JSON: ${(e as Error).message}`;
+  }
+  const nameError = name ? validateName(name, "An execution name") : null;
+  const warnings = startWarnings({ definition: props.definition, roleTrust: props.roleTrust, role: props.role });
+
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Start execution</DialogTitle>
+          <DialogDescription>Runs the state machine now with this input.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await start.mutateAsync({ stateMachineArn: props.machineArn, input, ...(name ? { name } : {}) }).then(
+              () => {
+                toast.success("Execution started");
+                props.onOpenChange(false);
+              },
+              () => {},
+            );
+          }}
+        >
+          {warnings.length > 0 && (
+            <ul className="grid gap-1 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs text-warning-text">
+              {warnings.map((w) => (
+                <li key={w} role="status">
+                  {w}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="grid gap-1.5">
+            <Label>Input</Label>
+            <CodeEditor value={input} onChange={setInput} height="140px" label="Execution input" />
+            {inputError && (
+              <p className="text-xs text-destructive" role="alert">
+                {inputError}
+              </p>
+            )}
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ex-name">Name (optional)</Label>
+            <Input
+              id="ex-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-invalid={!!nameError}
+              placeholder="a unique id is chosen for you"
+            />
+            {nameError && (
+              <p className="text-xs text-destructive" role="alert">
+                {nameError}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => props.onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button disabled={!!inputError || !!nameError || start.isPending}>
+              {start.isPending && <Spinner />} Start
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
