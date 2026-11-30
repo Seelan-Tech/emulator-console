@@ -24,6 +24,7 @@ test("main screens have no serious accessibility violations", async ({ page, tar
     ["message flow", `${target.base}/flow`],
     ["EventBridge", `${target.base}/eventbridge`],
     ["EventBridge default bus", `${target.base}/eventbridge/default`],
+    ["Step Functions", `${target.base}/sfn`],
     ["Secrets Manager", `${target.base}/secrets`],
     ["operations", `${target.base}/s/ssm`],
     ["fixtures", `/fixtures`],
