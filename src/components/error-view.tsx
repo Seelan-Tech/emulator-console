@@ -15,7 +15,7 @@ export function ErrorView({
 }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-3 p-10 text-center" role="alert">
-      <AlertTriangle className="size-8 text-warning" />
+      <AlertTriangle className="size-8 text-warning-text" />
       <h2 className="text-lg font-semibold">{title}</h2>
       <p className="text-sm text-muted-foreground">{error.message || "An unexpected error occurred."}</p>
       {error.digest && <p className="font-mono text-xs text-muted-foreground">ref {error.digest}</p>}

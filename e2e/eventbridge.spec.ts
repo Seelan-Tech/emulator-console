@@ -41,15 +41,11 @@ test("an event bus, a rule and a queue target: permission, delivery, testing the
     await page.getByRole("button", { name: "Add target", exact: true }).last().click();
     const row = page.getByRole("row").filter({ hasText: queue });
     await expect(row).toContainText("needs permission");
-    // the amber badge and the rest of the page stay readable in both themes. The code editor is left out: its One
-    // Dark theme draws JSON property names at 4.38:1 (needs 4.5:1), which is the theme's, not this page's.
+    // the amber badge, the code editor and the rest of the page stay readable in both themes
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       const found = (
-        await new AxeBuilder({ page })
-          .exclude(".cm-editor")
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-          .analyze()
+        await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
       ).violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
         .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);

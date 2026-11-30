@@ -76,7 +76,7 @@ export function RestartBanner({ onChooseBaseline }: { onChooseBaseline: () => vo
   };
 
   let tone = "border-warning/40 bg-warning/10";
-  let icon = <AlertTriangle className="size-4 text-warning" />;
+  let icon = <AlertTriangle className="size-4 text-warning-text" />;
   let body: React.ReactNode;
   let actions: React.ReactNode = (
     <Button size="sm" variant="ghost" onClick={dismiss}>

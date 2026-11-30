@@ -100,7 +100,7 @@ export function OperationRunner({ svc, op }: { svc: string; op: string }) {
         {field && (
           <TabsContent value="form">
             {parseError ? (
-              <p className="text-sm text-warning">
+              <p className="text-sm text-warning-text">
                 The JSON has a syntax error ({parseError}). Fix it in the JSON tab to use the form.
               </p>
             ) : (

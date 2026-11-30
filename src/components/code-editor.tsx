@@ -2,7 +2,10 @@
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { python } from "@codemirror/lang-python";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { Prec } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
+import { tags } from "@lezer/highlight";
 import type { ReactCodeMirrorProps } from "@uiw/react-codemirror";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
@@ -20,6 +23,16 @@ const CodeMirror = dynamic(
     };
   },
   { ssr: false, loading: () => <Skeleton className="h-40 w-full" /> },
+);
+
+// One Dark colours JSON keys and other names #e06c75 on #282c34, 4.38:1: just under the 4.5:1 that text needs.
+// A slightly lighter coral for the same tags (4.88:1), taken over One Dark's by precedence.
+const darkContrast = Prec.highest(
+  syntaxHighlighting(
+    HighlightStyle.define([
+      { tag: [tags.name, tags.deleted, tags.character, tags.propertyName, tags.macroName], color: "#e5787f" },
+    ]),
+  ),
 );
 
 export type Language = "json" | "python" | "javascript" | "text";
@@ -46,14 +59,17 @@ export function CodeEditor({
   className?: string;
 }) {
   const { resolvedTheme } = useTheme();
-  const extensions =
-    language === "json"
+  const dark = resolvedTheme === "dark";
+  const extensions = [
+    ...(language === "json"
       ? [json()]
       : language === "python"
         ? [python()]
         : language === "javascript"
           ? [javascript()]
-          : [];
+          : []),
+    ...(dark ? [darkContrast] : []),
+  ];
   const pretty =
     beautify && onChange && !readOnly && (language === "json" || language === "text") ? beautifyJson(value) : undefined;
   return (
@@ -80,7 +96,7 @@ export function CodeEditor({
         height={height}
         extensions={extensions}
         readOnly={readOnly}
-        theme={resolvedTheme === "dark" ? oneDark : "light"}
+        theme={dark ? oneDark : "light"}
         basicSetup={{ lineNumbers: true, foldGutter: false, highlightActiveLine: false }}
       />
     </div>

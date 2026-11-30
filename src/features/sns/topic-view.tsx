@@ -448,7 +448,7 @@ function SubscribeDialog({
               ))}
             </Select>
             {!deliversOnEmulator(protocol) && (
-              <p className="text-xs text-warning" role="note">
+              <p className="text-xs text-warning-text" role="note">
                 The emulator never confirms {protocol} subscriptions, so published messages are not delivered to them.
                 Use sqs or lambda to receive messages. A pending subscription cannot be removed afterwards, except by
                 deleting the topic.

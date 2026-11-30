@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format is based on
 ### Changed
 
 - The warning badge uses a darker amber (`--warning-text`) so its text passes contrast checks, and every code editor has an accessible name for screen readers.
+- Warning messages on the SNS, DynamoDB and operation runner screens, the restart banner and the error page use the darker amber too, and the code editor's dark theme draws JSON keys and other names slightly lighter (4.88:1, was 4.38:1), so every screen passes the contrast checks in both themes.
 
 ## [0.4.0] - 2026-11-26
 
