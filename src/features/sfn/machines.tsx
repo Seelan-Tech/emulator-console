@@ -24,7 +24,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { callOp, useMutateOp } from "@/lib/aws-client";
 
-import { checkDefinition, pretty, STATES_TRUST_POLICY, statusVariant, TEMPLATES, validateName } from "./logic";
+import {
+  checkDefinition,
+  pretty,
+  ROLE_POLICY_NAME,
+  ROLE_TASK_POLICY,
+  STATES_TRUST_POLICY,
+  statusVariant,
+  TEMPLATES,
+  validateName,
+} from "./logic";
 import { useRoles } from "./roles";
 
 export type Machine = { stateMachineArn: string; name: string; type?: string; creationDate?: string };
@@ -172,6 +181,7 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const router = useRouter();
   const create = useMutateOp<{ stateMachineArn: string }>("sfn", "CreateStateMachine");
   const createRole = useMutateOp<{ Role?: { Arn: string } }>("iam", "CreateRole");
+  const putPolicy = useMutateOp("iam", "PutRolePolicy");
   const roles = useRoles();
   const [name, setName] = useState("");
   const [type, setType] = useState("STANDARD");
@@ -185,13 +195,15 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
 
   async function makeRole() {
     const RoleName = `${name || "StateMachine"}-role`.replace(/[^\w+=,.@-]/g, "-");
-    await createRole.mutateAsync({ RoleName, AssumeRolePolicyDocument: STATES_TRUST_POLICY }).then(
-      (r) => {
+    await createRole
+      .mutateAsync({ RoleName, AssumeRolePolicyDocument: STATES_TRUST_POLICY })
+      // the trust lets Step Functions use the role; the policy lets its Task states call the services they call
+      .then(async (r) => {
+        await putPolicy.mutateAsync({ RoleName, PolicyName: ROLE_POLICY_NAME, PolicyDocument: ROLE_TASK_POLICY });
         if (r.Role?.Arn) setRole(r.Role.Arn);
         toast.success(`Created role ${RoleName}`);
-      },
-      () => {},
-    );
+      })
+      .catch(() => {});
   }
 
   return (
@@ -293,7 +305,8 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
               </Select>
             )}
             <p className="text-xs text-muted-foreground">
-              A Task state fails unless the role lets <code>states.amazonaws.com</code> assume it.
+              A Task state fails unless the role lets <code>states.amazonaws.com</code> assume it and allows what the
+              task calls. Create a role makes one with both.
               {roles.data && usable.length === 0 && " No role does yet: use Create a role."}
               {hidden > 0 && ` ${hidden} other ${hidden === 1 ? "role cannot" : "roles cannot"} be used.`}
             </p>

@@ -26,6 +26,31 @@ export function validateName(name: string, what = "A state machine name"): strin
 
 export const roleName = (arn: string) => arn.split("/").pop() ?? arn;
 
+// What a Task state needs the role to be allowed, or it fails with "is not authorized to perform: …" (the emulator checks
+// the role's policies, as AWS does). A policy with these on any resource is what the Create a role button attaches:
+// enough for Lambda, SQS, SNS, DynamoDB, EventBridge and nested executions, and easy to narrow later.
+export const ROLE_POLICY_NAME = "task-integrations";
+export const ROLE_TASK_POLICY = JSON.stringify({
+  Version: "2012-10-17",
+  Statement: [
+    {
+      Effect: "Allow",
+      Action: [
+        "lambda:InvokeFunction",
+        "sqs:SendMessage",
+        "sns:Publish",
+        "dynamodb:GetItem",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem",
+        "dynamodb:DeleteItem",
+        "events:PutEvents",
+        "states:StartExecution",
+      ],
+      Resource: "*",
+    },
+  ],
+});
+
 // ---- the role --------------------------------------------------------------------------------------------------
 
 // Does a role's trust policy let Step Functions assume it? GetRole and ListRoles return the document URL-encoded.

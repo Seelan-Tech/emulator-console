@@ -1,9 +1,11 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { CodeEditor } from "@/components/code-editor";
 import { Spinner } from "@/components/common";
+import { useTarget } from "@/components/target-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,10 +26,13 @@ export function StartDialog(props: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   machineArn: string;
+  machine: string;
   definition: string;
   role?: string;
   roleTrust: boolean | undefined;
 }) {
+  const router = useRouter();
+  const { tid } = useTarget();
   const start = useMutateOp<{ executionArn: string }>("sfn", "StartExecution");
   const [input, setInput] = useState("{}");
   const [name, setName] = useState("");
@@ -52,9 +57,12 @@ export function StartDialog(props: {
           onSubmit={async (e) => {
             e.preventDefault();
             await start.mutateAsync({ stateMachineArn: props.machineArn, input, ...(name ? { name } : {}) }).then(
-              () => {
+              (r) => {
                 toast.success("Execution started");
                 props.onOpenChange(false);
+                // straight to the execution, which shows its states as they happen
+                const started = name || r.executionArn.split(":").pop();
+                router.push(`/t/${tid}/sfn/${encodeURIComponent(props.machine)}/${encodeURIComponent(started!)}`);
               },
               () => {},
             );
