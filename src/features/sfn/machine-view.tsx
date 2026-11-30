@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Play, Save } from "lucide-react";
+import { PencilRuler, Play, Save } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -17,51 +17,17 @@ import { callOp, useMutateOp } from "@/lib/aws-client";
 
 import { DefinitionDiagram } from "./diagram-view";
 import { checkDefinition, roleName, statusVariant, taskTargets } from "./logic";
+import { type Described, useMachine } from "./machine";
 import { when } from "./machines";
 import { useRoleTrust } from "./roles";
 import { StartDialog } from "./start-dialog";
 
-type Described = {
-  stateMachineArn: string;
-  name: string;
-  status?: string;
-  type?: string;
-  definition: string;
-  roleArn?: string;
-  creationDate?: string;
-};
 type Execution = { executionArn: string; name: string; status: string; startDate?: string; stopDate?: string };
 
 export function StateMachineView({ machine }: { machine: string }) {
-  const { tid, region } = useTarget();
+  const { tid } = useTarget();
   const base = `/t/${tid}/sfn`;
-  const detail = useQuery({
-    queryKey: [tid, "sfn", "machine", machine, region],
-    queryFn: async (): Promise<Described | null> => {
-      let token: string | undefined;
-      for (let page = 0; page < 20; page++) {
-        const r = await callOp<{ stateMachines?: { name: string; stateMachineArn: string }[]; nextToken?: string }>(
-          tid,
-          "sfn",
-          "ListStateMachines",
-          token ? { nextToken: token } : {},
-          region,
-        );
-        const hit = r.stateMachines?.find((m) => m.name === machine);
-        if (hit)
-          return callOp<Described>(
-            tid,
-            "sfn",
-            "DescribeStateMachine",
-            { stateMachineArn: hit.stateMachineArn },
-            region,
-          );
-        token = r.nextToken;
-        if (!token) break;
-      }
-      return null;
-    },
-  });
+  const detail = useMachine(machine);
   const m = detail.data;
   const trust = useRoleTrust(m?.roleArn);
   const [starting, setStarting] = useState(false);
@@ -73,9 +39,16 @@ export function StateMachineView({ machine }: { machine: string }) {
         description={<span className="text-xs">A state machine and its executions.</span>}
         actions={
           m && (
-            <Button onClick={() => setStarting(true)}>
-              <Play /> Start execution
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" asChild>
+                <Link href={`/t/${tid}/sfn-designer/${encodeURIComponent(m.name)}`}>
+                  <PencilRuler /> Open in designer
+                </Link>
+              </Button>
+              <Button onClick={() => setStarting(true)}>
+                <Play /> Start execution
+              </Button>
+            </div>
           )
         }
       >

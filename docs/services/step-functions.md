@@ -52,6 +52,16 @@ When an execution fails, **Why it failed** sits above everything: the state it f
 
 Only the first 3,000 events are read; an execution with more says so, and the rest is available through `GetExecutionHistory` in the [operation runner](other-services.md).
 
+## The designer
+
+Since 0.5.0. **Open in designer** on a machine's page (or **Design a state machine** on the list, to make a new one) opens a page with three views of one state machine, **Design**, **Code** and **Config**, the way the AWS console's workflow editor arranges them. What you change is a draft until **Save**.
+
+- **Design** draws the machine. Pick a state (click it, or Tab to it and press Enter) to see its definition and anything wrong with it; a state with a problem has a red outline. Changing the workflow on the canvas is planned: for now the canvas follows the Code view.
+- **Code** is the definition as text, with the diagram beside it and **Problems** underneath. After a short pause the emulator checks the definition (`ValidateStateMachineDefinition`) and its diagnostics are listed with the line they point at and the state they are in; until it answers, or if it cannot be asked, the page's own checks are shown and the list says **checked here**. A new machine can start over from a template.
+- **Config** has the machine's settings: its name and type (fixed once it exists), the **execution role** (type an ARN, pick one Step Functions can use, or **Create a role**, with the same trust and task policy as the Create dialog), **logging** (a level and a CloudWatch Logs log group; the role must be allowed to write to it, or saving is refused), **tracing**, and **tags**. For an existing machine it also lists its published **versions** and **aliases**: **Publish version** snapshots what is stored (so it waits for a save), and **Create alias** points a name at a version. Those act at once; they are not part of the draft.
+
+The header has **Undo** and **Redo** (a run of typing is one step), **Discard**, an **Unsaved changes** marker, a count of problems, and **Save** (**Create** for a new machine). Save sends only what changed: one `UpdateStateMachine` with the definition, role, logging or tracing that differ, and tags added or removed one by one. It is disabled while the definition is not valid JSON or has a structural error (a missing `StartAt`, a `Next` to nothing) and while a setting is wrong (no role, logging without a log group, a duplicate tag key); a problem only the emulator finds does not block it, because the emulator is the judge and will say. Leaving with unsaved changes asks first.
+
 ## In Message flow and in fixtures
 
 Each state machine is a box in [Message flow](../message-flow.md), with a line named after the Task state to the queue, function or topic it calls (and a DynamoDB table by name). The line says **needs permission** when the machine's role cannot be assumed by Step Functions, **endpoint missing** when the target does not exist, and **not checked** otherwise: the role's permissions are not read, so a missing policy still only shows up in the execution. A task whose target comes from its input (`QueueUrl.$`) has no line.

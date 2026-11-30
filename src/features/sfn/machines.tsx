@@ -1,10 +1,9 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2, Workflow } from "lucide-react";
+import { PencilRuler, Plus, Trash2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { CodeEditor } from "@/components/code-editor";
 import { ConfirmDialog, EmptyState, PageHeader, Spinner } from "@/components/common";
@@ -24,17 +23,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { callOp, useMutateOp } from "@/lib/aws-client";
 
-import {
-  checkDefinition,
-  pretty,
-  ROLE_POLICY_NAME,
-  ROLE_TASK_POLICY,
-  STATES_TRUST_POLICY,
-  statusVariant,
-  TEMPLATES,
-  validateName,
-} from "./logic";
-import { useRoles } from "./roles";
+import { checkDefinition, pretty, statusVariant, TEMPLATES, validateName } from "./logic";
+import { RolePicker } from "./role-picker";
 
 export type Machine = { stateMachineArn: string; name: string; type?: string; creationDate?: string };
 type Row = Machine & { last?: string };
@@ -94,9 +84,16 @@ export function StateMachines() {
         title="Step Functions"
         description="State machines: define a workflow, start executions and see how they went."
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <Plus /> Create state machine
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" asChild>
+              <Link href={`${base}-designer`}>
+                <PencilRuler /> Design a state machine
+              </Link>
+            </Button>
+            <Button onClick={() => setCreating(true)}>
+              <Plus /> Create state machine
+            </Button>
+          </div>
         }
       />
       {machines.isLoading ? (
@@ -180,9 +177,6 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const { tid } = useTarget();
   const router = useRouter();
   const create = useMutateOp<{ stateMachineArn: string }>("sfn", "CreateStateMachine");
-  const createRole = useMutateOp<{ Role?: { Arn: string } }>("iam", "CreateRole");
-  const putPolicy = useMutateOp("iam", "PutRolePolicy");
-  const roles = useRoles();
   const [name, setName] = useState("");
   const [type, setType] = useState("STANDARD");
   const [template, setTemplate] = useState(TEMPLATES[0]!.id);
@@ -190,21 +184,6 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
   const [role, setRole] = useState("");
   const nameError = name ? validateName(name) : null;
   const errors = checkDefinition(definition).filter((i) => i.level === "error");
-  const usable = (roles.data ?? []).filter((r) => r.trust === true);
-  const hidden = (roles.data ?? []).length - usable.length;
-
-  async function makeRole() {
-    const RoleName = `${name || "StateMachine"}-role`.replace(/[^\w+=,.@-]/g, "-");
-    await createRole
-      .mutateAsync({ RoleName, AssumeRolePolicyDocument: STATES_TRUST_POLICY })
-      // the trust lets Step Functions use the role; the policy lets its Task states call the services they call
-      .then(async (r) => {
-        await putPolicy.mutateAsync({ RoleName, PolicyName: ROLE_POLICY_NAME, PolicyDocument: ROLE_TASK_POLICY });
-        if (r.Role?.Arn) setRole(r.Role.Arn);
-        toast.success(`Created role ${RoleName}`);
-      })
-      .catch(() => {});
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -276,41 +255,7 @@ function CreateDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v:
               </p>
             ))}
           </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="sm-role">Role ARN</Label>
-            <div className="flex gap-2">
-              <Input
-                id="sm-role"
-                className="font-mono text-xs"
-                placeholder="arn:aws:iam::000000000000:role/…"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-              />
-              <Button type="button" variant="outline" onClick={() => void makeRole()} disabled={createRole.isPending}>
-                {createRole.isPending && <Spinner />} Create a role
-              </Button>
-            </div>
-            {usable.length > 0 && (
-              <Select
-                aria-label="Pick a role Step Functions can use"
-                value=""
-                onChange={(e) => setRole(e.target.value)}
-              >
-                <option value="">Pick a role Step Functions can use…</option>
-                {usable.map((r) => (
-                  <option key={r.arn} value={r.arn}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-            <p className="text-xs text-muted-foreground">
-              A Task state fails unless the role lets <code>states.amazonaws.com</code> assume it and allows what the
-              task calls. Create a role makes one with both.
-              {roles.data && usable.length === 0 && " No role does yet: use Create a role."}
-              {hidden > 0 && ` ${hidden} other ${hidden === 1 ? "role cannot" : "roles cannot"} be used.`}
-            </p>
-          </div>
+          <RolePicker value={role} onChange={setRole} suggestName={name} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel

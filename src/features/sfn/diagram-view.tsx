@@ -45,10 +45,18 @@ export function DefinitionDiagram({
   definition,
   runs,
   table = false,
+  selected,
+  onSelect,
+  problems,
 }: {
   definition: string;
   runs?: Pick<StateRun, "name" | "status">[];
   table?: boolean;
+  /** The state that is selected, and what to do when another is chosen: the boxes then work as buttons. */
+  selected?: string;
+  onSelect?: (name: string) => void;
+  /** Names of states that have a problem: outlined in red. */
+  problems?: ReadonlySet<string>;
 }) {
   const diagrams = useMemo(() => buildDiagrams(definition), [definition]);
   if (!diagrams)
@@ -64,6 +72,9 @@ export function DefinitionDiagram({
           caption={diagrams.length > 1 ? d.title : undefined}
           runs={runs}
           table={table}
+          selected={selected}
+          onSelect={onSelect}
+          problems={problems}
         />
       ))}
     </div>
@@ -75,11 +86,17 @@ function OneDiagram({
   caption,
   runs,
   table,
+  selected,
+  onSelect,
+  problems,
 }: {
   diagram: Diagram;
   caption?: string;
   runs?: Pick<StateRun, "name" | "status">[];
   table: boolean;
+  selected?: string;
+  onSelect?: (name: string) => void;
+  problems?: ReadonlySet<string>;
 }) {
   const arrow = `sfn-arrow-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const placed = useMemo(() => layout<DNode, DEdge>(diagram), [diagram]);
@@ -130,6 +147,9 @@ function OneDiagram({
               node={n}
               status={path?.status.get(n.id)}
               dim={dimming && !path?.status.has(n.id) && n.id !== START_ID}
+              selected={selected === n.id}
+              problem={!!problems?.has(n.id)}
+              onSelect={n.id === START_ID ? undefined : onSelect}
             />
           ))}
           {placed.edges
@@ -185,21 +205,43 @@ function StateBox({
   node,
   status,
   dim,
+  selected,
+  problem,
+  onSelect,
 }: {
   node: DNode & { x: number; y: number };
   status?: keyof typeof STATE_LOOK;
   dim: boolean;
+  selected: boolean;
+  problem: boolean;
+  onSelect?: (name: string) => void;
 }) {
   const Icon = ICON[node.kind] ?? Cog;
   const look = status ? STATE_LOOK[status] : undefined;
+  const stroke = problem ? "stroke-destructive" : selected ? "stroke-primary" : look ? look.stroke : "stroke-border";
+  const interactive = onSelect
+    ? {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": selected,
+        onClick: () => onSelect(node.id),
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect(node.id);
+          }
+        },
+        className: "cursor-pointer outline-none focus-visible:[&>rect]:stroke-ring",
+      }
+    : {};
   return (
-    <g transform={`translate(${node.x} ${node.y})`} opacity={dim ? 0.45 : 1}>
+    <g transform={`translate(${node.x} ${node.y})`} opacity={dim ? 0.45 : 1} {...interactive}>
       <rect
         width={NODE_W}
         height={NODE_H}
         rx={node.kind === "Start" ? NODE_H / 2 : 8}
-        className={`fill-card ${look ? look.stroke : "stroke-border"}`}
-        strokeWidth={look ? 2.5 : 1.5}
+        className={`fill-card ${stroke}`}
+        strokeWidth={problem || selected || look ? 2.5 : 1.5}
       />
       <foreignObject x={10} y={8} width={NODE_W - 20} height={NODE_H - 12}>
         <div className="flex h-full items-center gap-2 text-foreground">
@@ -208,6 +250,7 @@ function StateBox({
             <div className="truncate text-sm font-medium">
               {node.label}
               {look && <span className="sr-only"> ({look.word})</span>}
+              {problem && <span className="sr-only"> (has a problem)</span>}
             </div>
             {node.kind !== "Start" && (
               <div className="truncate text-[11px] text-muted-foreground">

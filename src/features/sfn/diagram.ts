@@ -131,6 +131,33 @@ export function buildDiagrams(text: string): Diagram[] | undefined {
   return out;
 }
 
+// The definition of one state by its name: the first one in the machine, a Parallel's branches and a Map's iterator included.
+export function stateDefinition(text: string, name: string): unknown {
+  let def: unknown;
+  try {
+    def = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const find = (scope: unknown): unknown => {
+    const states = (scope as Scope | null)?.States;
+    if (!states || typeof states !== "object") return undefined;
+    const map = states as Record<string, State>;
+    if (map[name] !== undefined) return map[name];
+    for (const state of Object.values(map)) {
+      if (!state || typeof state !== "object") continue;
+      const branches: unknown[] = Array.isArray(state.Branches) ? (state.Branches as unknown[]) : [];
+      const inner = [...branches, state.ItemProcessor, state.Iterator];
+      for (const s of inner) {
+        const hit = find(s);
+        if (hit !== undefined) return hit;
+      }
+    }
+    return undefined;
+  };
+  return find(def);
+}
+
 export type RunStatus = StateRun["status"];
 export type Path = { status: Map<string, RunStatus>; taken: Set<string>; visited: boolean };
 
