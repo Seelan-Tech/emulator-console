@@ -26,6 +26,10 @@ test("a state machine: created with its own role, started, listed with its statu
 }) => {
   const good = uniq("e2e-sfn-ok");
   const bad = uniq("e2e-sfn-bad");
+  const task = uniq("e2e-sfn-task");
+  const waiter = uniq("e2e-sfn-wait");
+  const queue = uniq("e2e-sfn-q");
+  let queueUrl = "";
   const roles = [`${good}-role`, uniq("e2e-sfn-lambda-role")];
   const machines: string[] = [];
   const base = `/t/${target.tid}/sfn`;
@@ -43,10 +47,19 @@ test("a state machine: created with its own role, started, listed with its statu
     await expect(page).toHaveURL(new RegExp(`/sfn/${good}$`));
     await expect(page.getByText("Step Functions can use it")).toBeVisible();
 
-    // start: the execution finishes, and the page shows it without a reload
+    // start: the execution opens, and shows each state it went through
     await page.getByRole("button", { name: "Start execution" }).first().click();
     await page.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(page.getByRole("row").filter({ hasText: "SUCCEEDED" })).toHaveCount(1, { timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`/sfn/${good}/[^/]+$`));
+    await expect(page.getByText("SUCCEEDED", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("sfn-states").getByRole("listitem")).toHaveCount(2);
+    await expect(page.getByTestId("sfn-states")).toContainText("Hello");
+    await expect(page.getByTestId("sfn-states")).toContainText("Done");
+    const executionUrl = page.url();
+    // the machine's page lists it, linked to the execution
+    await page.goto(`${base}/${good}`);
+    await page.getByRole("tab", { name: "Executions" }).click();
+    await expect(page.getByRole("row").filter({ hasText: "SUCCEEDED" })).toHaveCount(1);
 
     // the list knows the machine and how its last execution went
     await page.goto(base);
@@ -62,10 +75,58 @@ test("a state machine: created with its own role, started, listed with its statu
     await page.getByRole("button", { name: "Start execution" }).first().click();
     await expect(page.getByRole("dialog")).toContainText("cannot be assumed by states.amazonaws.com");
     await page.getByRole("button", { name: "Start", exact: true }).click();
-    await expect(page.getByRole("row").filter({ hasText: "FAILED" })).toHaveCount(1, { timeout: 20_000 });
+    // the failed execution says where and why first, and what to do about it
+    const why = page.getByRole("region", { name: "Why it failed" });
+    await expect(why).toContainText("Failed in “Send”", { timeout: 20_000 });
+    await expect(why).toContainText("not authorized to assume the provided role");
+    await expect(why).toContainText("trust policy");
+    await expect(page.getByTestId("sfn-states").getByRole("listitem")).toHaveCount(1);
+    await expect(page.getByTestId("sfn-states")).toContainText("sqs:sendMessage");
+    const failedUrl = page.url();
+
+    // a task with the role the button made: it can call the queue, so the execution succeeds
+    queueUrl = (await call("sqs", "CreateQueue", { QueueName: queue })).QueueUrl;
+    await call("sfn", "CreateStateMachine", {
+      name: task,
+      roleArn: `arn:aws:iam::000000000000:role/${roles[0]}`,
+      definition: JSON.stringify({
+        StartAt: "Send",
+        States: {
+          Send: {
+            Type: "Task",
+            Resource: "arn:aws:states:::sqs:sendMessage",
+            Parameters: { QueueUrl: queueUrl, MessageBody: "from a state machine" },
+            End: true,
+          },
+        },
+      }),
+    });
+    machines.push(task);
+    await page.goto(`${base}/${task}`);
+    await page.getByRole("button", { name: "Start execution" }).first().click();
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(page.getByText("SUCCEEDED", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("sfn-states")).toContainText("sqs:sendMessage");
+    const got = await call("sqs", "ReceiveMessage", { QueueUrl: queueUrl, WaitTimeSeconds: 2 });
+    expect(got.Messages?.[0]?.Body).toBe("from a state machine");
+
+    // a running execution can be stopped
+    await call("sfn", "CreateStateMachine", {
+      name: waiter,
+      roleArn: `arn:aws:iam::000000000000:role/${roles[0]}`,
+      definition: JSON.stringify({ StartAt: "W", States: { W: { Type: "Wait", Seconds: 120, End: true } } }),
+    });
+    machines.push(waiter);
+    await page.goto(`${base}/${waiter}`);
+    await page.getByRole("button", { name: "Start execution" }).first().click();
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    await expect(page.getByText("RUNNING", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Stop", exact: true }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(page.getByText("ABORTED", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
 
     // both screens stay readable in both themes (the code editor included)
-    for (const path of [base, `${base}/${good}`]) {
+    for (const path of [base, `${base}/${good}`, executionUrl, failedUrl]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       for (const scheme of ["light", "dark"] as const) {
@@ -93,6 +154,8 @@ test("a state machine: created with its own role, started, listed with its statu
       )?.stateMachineArn;
       if (arn) await call("sfn", "DeleteStateMachine", { stateMachineArn: arn }).catch(() => {});
     }
+    if (queueUrl) await call("sqs", "DeleteQueue", { QueueUrl: queueUrl }).catch(() => {});
+    await call("iam", "DeleteRolePolicy", { RoleName: roles[0], PolicyName: "task-integrations" }).catch(() => {});
     for (const r of roles) await call("iam", "DeleteRole", { RoleName: r }).catch(() => {});
   }
 });

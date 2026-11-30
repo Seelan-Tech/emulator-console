@@ -137,6 +137,7 @@ export function StateMachineView({ machine }: { machine: string }) {
             open={starting}
             onOpenChange={setStarting}
             machineArn={m.stateMachineArn}
+            machine={m.name}
             definition={m.definition}
             role={m.roleArn}
             roleTrust={trust.data}
@@ -240,7 +241,14 @@ function Executions({ machine, onStart }: { machine: Described; onStart: () => v
       <TBody>
         {list.data!.map((e) => (
           <TR key={e.executionArn}>
-            <TD className="font-mono text-xs">{e.name}</TD>
+            <TD className="font-mono text-xs">
+              <Link
+                className="text-primary hover:underline"
+                href={`/t/${tid}/sfn/${encodeURIComponent(machine.name)}/${encodeURIComponent(e.name)}`}
+              >
+                {e.name}
+              </Link>
+            </TD>
             <TD>
               <Badge variant={statusVariant(e.status)}>{e.status}</Badge>
             </TD>

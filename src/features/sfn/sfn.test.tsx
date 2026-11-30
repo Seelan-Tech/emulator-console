@@ -101,6 +101,29 @@ describe("StateMachines", () => {
     });
   });
 
+  test("Create a role makes the role with the Step Functions trust and attaches a policy for the tasks", async () => {
+    const fetch = mockFetch([
+      ["/sfn/ListStateMachines", opOk({ stateMachines: [] })],
+      ["/iam/ListRoles", opOk({ Roles: [] })],
+      ["/iam/CreateRole", opOk({ Role: { Arn: ROLE } })],
+      ["/iam/PutRolePolicy", opOk({})],
+    ]);
+    renderApp(<StateMachines />);
+    await userEvent.click((await screen.findAllByRole("button", { name: /Create state machine/ }))[0]!);
+    await userEvent.type(screen.getByLabelText("Name"), "demo");
+    await userEvent.click(screen.getByRole("button", { name: "Create a role" }));
+    await waitFor(() => expect(screen.getByLabelText("Role ARN")).toHaveValue(ROLE));
+    const call = (op: string) => {
+      const i = fetch.mock.calls.findIndex((_, n) => callInfo(fetch, n).url.includes(`/iam/${op}`));
+      return callInfo(fetch, i).body as Record<string, string>;
+    };
+    expect(call("CreateRole")).toEqual({ RoleName: "demo-role", AssumeRolePolicyDocument: STATES_TRUST_POLICY });
+    expect(call("PutRolePolicy")).toMatchObject({ RoleName: "demo-role", PolicyName: "task-integrations" });
+    const allowed = (JSON.parse(call("PutRolePolicy").PolicyDocument!) as { Statement: { Action: string[] }[] })
+      .Statement[0]!.Action;
+    expect(allowed).toEqual(expect.arrayContaining(["lambda:InvokeFunction", "sqs:SendMessage", "sns:Publish"]));
+  });
+
   test("a name Step Functions refuses is said before anything is sent", async () => {
     mockFetch([
       ["/sfn/ListStateMachines", opOk({ stateMachines: [] })],
