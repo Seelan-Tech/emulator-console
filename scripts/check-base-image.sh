@@ -1,33 +1,49 @@
 #!/usr/bin/env bash
-# Does the Dockerfile's base image have the libpam fix yet (CVE-2025-6020)? Until it does, the Dockerfile carries a layer
-# that upgrades libpam itself; once it does, that layer can be deleted.
+# Does the Dockerfile's base image have Debian's security fixes yet? Until it does, the Dockerfile carries a layer that
+# upgrades those packages itself (libpam, libzstd1, zlib1g); once the base image has all of them, that layer can go.
 #
-#   scripts/check-base-image.sh [image] [fixed-version]
+#   scripts/check-base-image.sh [image]
 #
-# Exit codes: 0 the image has the fix, 1 not yet, 2 the check could not run, 3 the workaround is gone (nothing to watch).
-# The workflow .github/workflows/base-image-watch.yml runs it daily.
+# Exit codes: 0 the image has every fix, 1 not yet, 2 the check could not run, 3 the workaround is gone (nothing to watch).
+# The workflow .github/workflows/base-image-watch.yml runs it daily. To watch another package add a line to `fixes`.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# package and the first Debian version that has the fix (a version may contain a colon: split at the first space)
+fixes=(
+  "libpam0g 1.5.2-6+deb12u3"           # CVE-2025-6020
+  "libzstd1 1.5.4+dfsg2-5+deb12u1"     # CVE-2026-124851
+  "zlib1g 1:1.2.13.dfsg-1+deb12u1"     # CVE-2026-85091
+)
+
 dockerfile="${DOCKERFILE:-Dockerfile}"
-if ! grep -q "CVE-2025-6020" "$dockerfile"; then
-  echo "The libpam workaround is no longer in $dockerfile: nothing to watch"
+if ! grep -q "check-base-image.sh" "$dockerfile"; then
+  echo "The base image workaround is no longer in $dockerfile: nothing to watch"
   exit 3
 fi
 image="${1:-$(grep -E '^FROM node:' "$dockerfile" | tail -1 | awk '{print $2}')}"
-fixed="${2:-1.5.2-6+deb12u3}"
 if [ -z "$image" ]; then
   echo "Could not find the runtime base image in $dockerfile" >&2
   exit 2
 fi
 
 docker pull -q "$image" >/dev/null || { echo "Could not pull $image" >&2; exit 2; }
-have="$(docker run --rm --entrypoint dpkg-query "$image" -W -f='${Version}' libpam0g)" \
-  || { echo "Could not read the libpam0g version in $image" >&2; exit 2; }
-# dpkg itself compares Debian versions (a plain string comparison gets deb12u10 wrong)
-if docker run --rm --entrypoint dpkg "$image" --compare-versions "$have" ge "$fixed"; then
-  echo "$image has libpam0g $have (fixed in $fixed): the workaround layer can go"
+behind=0
+for entry in "${fixes[@]}"; do
+  pkg="${entry%% *}"
+  fixed="${entry#* }"
+  have="$(docker run --rm --entrypoint dpkg-query "$image" -W -f='${Version}' "$pkg")" \
+    || { echo "Could not read the $pkg version in $image" >&2; exit 2; }
+  # dpkg itself compares Debian versions (a plain string comparison gets deb12u10 wrong)
+  if docker run --rm --entrypoint dpkg "$image" --compare-versions "$have" ge "$fixed"; then
+    echo "$image has $pkg $have (fixed in $fixed)"
+  else
+    echo "$image still has $pkg $have (fixed in $fixed)"
+    behind=1
+  fi
+done
+if [ "$behind" -eq 0 ]; then
+  echo "The base image has every fix: the workaround layer can go"
   exit 0
 fi
-echo "$image still has libpam0g $have (fixed in $fixed)"
 exit 1

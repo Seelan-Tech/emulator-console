@@ -1,7 +1,8 @@
 name: Base image watch
 
-# The Dockerfile upgrades libpam itself because node:24-slim has not shipped Debian's fix for CVE-2025-6020. This opens an
-# issue once the base image has it, so the workaround can be deleted (and a release that was waiting for it can go out).
+# The Dockerfile upgrades libpam, zstd and zlib itself because node:24-slim has not shipped Debian's fixes yet (see the
+# Dockerfile). This opens an issue once the base image has all of them, so the workaround can be deleted (and a release
+# that was waiting for it can go out).
 
 on:
   schedule:
@@ -16,8 +17,8 @@ permissions:
   contents: read
 
 jobs:
-  libpam:
-    name: libpam fix in the base image
+  base-image:
+    name: security fixes in the base image
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -36,15 +37,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          title="The base image has the libpam fix: drop the Dockerfile workaround"
+          title="The base image has the security fixes: drop the Dockerfile workaround"
           if gh issue list --state open --json title --jq '.[].title' | grep -qxF "$title"; then
             echo "The issue is open already"
             exit 0
           fi
           gh issue create --title "$title" --body "$(cat <<'BODY'
-          The base image of the Dockerfile now ships libpam with Debian's fix for CVE-2025-6020, so the layer that upgrades libpam in the runtime stage is no longer needed.
+          The base image of the Dockerfile now ships Debian's fixes for libpam (CVE-2025-6020), zstd (CVE-2026-124851) and zlib (CVE-2026-85091), so the layer that upgrades them in the runtime stage is no longer needed.
 
-          - Delete that layer from the `Dockerfile` (it names this CVE) in a small PR, and let the Image scan confirm it passes without it.
+          - Delete that layer from the `Dockerfile` (its comment lists the CVEs) in a small PR, and let the Image scan confirm it passes without it.
           - A release that was waiting for this patch can go ahead afterwards.
 
           Opened by the `Base image watch` workflow. It stops opening issues once the layer is gone.
