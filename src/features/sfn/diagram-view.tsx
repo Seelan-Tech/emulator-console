@@ -11,13 +11,23 @@ import {
   Repeat,
   Rows3,
 } from "lucide-react";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 import { layout, NODE_H, NODE_W } from "../flow/graph";
+import type { InsertPoint } from "./designer/model";
 import { buildDiagrams, type DEdge, type Diagram, type DNode, type Path, pathThrough, START_ID } from "./diagram";
 import type { StateRun } from "./history";
+
+// What makes a diagram a canvas to build on: "+" markers on every line and after a final state, which take a state
+// by drag and drop or by a click.
+export type Editing = {
+  onInsert: (at: InsertPoint) => void;
+  onDropKind: (at: InsertPoint, kind: string) => void;
+  /** A kind of state is picked up (clicked in the palette): the markers stand out and a click places it. */
+  armed: boolean;
+};
 
 const ICON: Record<string, LucideIcon> = {
   Start: Play,
@@ -48,6 +58,7 @@ export function DefinitionDiagram({
   selected,
   onSelect,
   problems,
+  editing,
 }: {
   definition: string;
   runs?: Pick<StateRun, "name" | "status">[];
@@ -57,6 +68,8 @@ export function DefinitionDiagram({
   onSelect?: (name: string) => void;
   /** Names of states that have a problem: outlined in red. */
   problems?: ReadonlySet<string>;
+  /** Makes the first diagram (the machine itself, not a branch) a canvas to build on. */
+  editing?: Editing;
 }) {
   const diagrams = useMemo(() => buildDiagrams(definition), [definition]);
   if (!diagrams)
@@ -75,6 +88,7 @@ export function DefinitionDiagram({
           selected={selected}
           onSelect={onSelect}
           problems={problems}
+          editing={i === 0 ? editing : undefined}
         />
       ))}
     </div>
@@ -89,6 +103,7 @@ function OneDiagram({
   selected,
   onSelect,
   problems,
+  editing,
 }: {
   diagram: Diagram;
   caption?: string;
@@ -97,21 +112,71 @@ function OneDiagram({
   selected?: string;
   onSelect?: (name: string) => void;
   problems?: ReadonlySet<string>;
+  editing?: Editing;
 }) {
   const arrow = `sfn-arrow-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const placed = useMemo(() => layout<DNode, DEdge>(diagram), [diagram]);
+  const placed = useMemo(() => layout<DNode, DEdge>(diagram, "down"), [diagram]);
   const path: Path | undefined = useMemo(() => (runs ? pathThrough(diagram, runs) : undefined), [runs, diagram]);
   // a diagram of a branch the execution never reached is not dimmed state by state: it is just not visited
   const dimming = !!path && path.visited;
   const label = (id: string) => diagram.nodes.find((n) => n.id === id)?.label ?? id;
+  // where a state can be added: on each line from Start or from a state, and after a state that ends the workflow
+  const markers = !editing
+    ? []
+    : [
+        ...placed.edges
+          .filter((e) => e.kind === "start" || e.kind === "next")
+          .map((e) => ({
+            key: e.id,
+            x: e.mid.x,
+            y: e.mid.y,
+            at: { after: e.from, before: e.to },
+            name:
+              e.kind === "start"
+                ? `Insert a state at the start, before ${label(e.to)}`
+                : `Insert a state between ${label(e.from)} and ${label(e.to)}`,
+            from: undefined as { x: number; y: number } | undefined,
+          })),
+        ...placed.nodes
+          .filter((n) => n.end)
+          .map((n) => ({
+            key: `end-${n.id}`,
+            x: n.x + NODE_W / 2,
+            y: n.y + NODE_H + 30,
+            at: { after: n.id },
+            name: `Insert a state after ${n.label}`,
+            from: { x: n.x + NODE_W / 2, y: n.y + NODE_H },
+          })),
+      ];
+  const height = placed.height + (markers.some((m) => m.from) ? 56 : 0);
+  const width = placed.width;
+  // dropped anywhere on the canvas, a state goes to the nearest "+" (within reach)
+  const dropNear = (e: React.DragEvent<SVGSVGElement>) => {
+    const kind = e.dataTransfer.getData("application/x-designer-kind") || e.dataTransfer.getData("text/plain");
+    if (!kind || !editing) return;
+    e.preventDefault();
+    const box = e.currentTarget.getBoundingClientRect();
+    const px = e.clientX - box.left;
+    const py = e.clientY - box.top;
+    let best: (typeof markers)[number] | undefined;
+    let bestD = 140;
+    for (const m of markers) {
+      const d = Math.hypot(m.x - px, m.y - py);
+      if (d < bestD) [best, bestD] = [m, d];
+    }
+    if (best) editing.onDropKind(best.at, kind);
+  };
   return (
     <section aria-label={caption ?? "State machine"} className="rounded-lg border bg-card">
       {caption && <h3 className="border-b px-3 py-1.5 text-xs font-medium text-muted-foreground">{caption}</h3>}
-      <div className="overflow-x-auto p-2" data-testid="sfn-diagram">
+      <div className="overflow-x-auto p-3" data-testid="sfn-diagram">
         <svg
-          width={placed.width}
-          height={placed.height}
-          viewBox={`0 0 ${placed.width} ${placed.height}`}
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          className="mx-auto block max-w-none"
+          onDragOver={editing ? (e) => e.preventDefault() : undefined}
+          onDrop={editing ? dropNear : undefined}
           role="group"
           aria-label={`${caption ?? "State machine"} diagram. ${table ? "The same transitions are listed in the table below." : "The states below list what ran."}`}
         >
@@ -167,6 +232,19 @@ function OneDiagram({
               >
                 {e.label}
               </text>
+            ))}
+          {editing &&
+            markers.map((m) => (
+              <InsertMarker
+                key={m.key}
+                x={m.x}
+                y={m.y}
+                from={m.from}
+                name={m.name}
+                armed={editing.armed}
+                onActivate={() => editing.onInsert(m.at)}
+                onDropKind={(kind) => editing.onDropKind(m.at, kind)}
+              />
             ))}
         </svg>
       </div>
@@ -261,6 +339,79 @@ function StateBox({
           </div>
         </div>
       </foreignObject>
+    </g>
+  );
+}
+
+function InsertMarker({
+  x,
+  y,
+  from,
+  name,
+  armed,
+  onActivate,
+  onDropKind,
+}: {
+  x: number;
+  y: number;
+  from?: { x: number; y: number };
+  name: string;
+  armed: boolean;
+  onActivate: () => void;
+  onDropKind: (kind: string) => void;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-label={name}
+      className="cursor-pointer outline-none focus-visible:[&_circle]:stroke-ring"
+      onClick={onActivate}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onActivate();
+        }
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(false);
+        const kind = e.dataTransfer.getData("application/x-designer-kind") || e.dataTransfer.getData("text/plain");
+        if (kind) onDropKind(kind);
+      }}
+    >
+      {from && (
+        <line
+          x1={from.x}
+          y1={from.y}
+          x2={x}
+          y2={y - 10}
+          stroke="currentColor"
+          className="text-muted-foreground"
+          strokeWidth={1.5}
+        />
+      )}
+      <circle cx={x} cy={y} r={17} fill="transparent" />
+      <circle
+        cx={x}
+        cy={y}
+        r={10}
+        className={`fill-card ${over || armed ? "stroke-primary" : "stroke-border"}`}
+        strokeWidth={over || armed ? 3 : 1.5}
+      />
+      <path
+        d={`M ${x - 4} ${y} H ${x + 4} M ${x} ${y - 4} V ${y + 4}`}
+        className="stroke-foreground"
+        strokeWidth={1.75}
+        fill="none"
+      />
     </g>
   );
 }
