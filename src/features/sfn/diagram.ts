@@ -6,6 +6,7 @@ export type DNode = {
   label: string;
   kind: string; // a state's Type, or "Start"
   detail?: string; // what a Task calls, how long a Wait waits…
+  end?: boolean; // a state that ends the workflow with End: true
 };
 export type DEdge = {
   id: string;
@@ -93,7 +94,13 @@ function build(scope: Scope, title: string, out: Diagram[]) {
   };
   for (const [name, state] of Object.entries(states)) {
     if (!state || typeof state !== "object") continue;
-    d.nodes.push({ id: name, label: name, kind: String(state.Type ?? "?"), detail: detailOf(state) });
+    d.nodes.push({
+      id: name,
+      label: name,
+      kind: String(state.Type ?? "?"),
+      detail: detailOf(state),
+      ...(state.End === true ? { end: true } : {}),
+    });
     edge(name, str(state.Next), "next");
     if (Array.isArray(state.Choices))
       for (const c of state.Choices)

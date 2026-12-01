@@ -234,6 +234,8 @@ export const NODE_H = 54;
 export const COL_GAP = 150; // room for a rule's name on its line
 const ROW_GAP = 18;
 const PAD = 16;
+const ACROSS_GAP = 56; // between boxes of one row of a top-to-bottom diagram
+const DOWN_GAP = 68; // between rows: room for a "+" on the line
 const PARALLEL_GAP = 14;
 
 // What the layout needs of a node and a line, so other diagrams (a state machine's states) can use it too.
@@ -251,10 +253,10 @@ export type Layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdge> =
 
 // Columns by the longest path from a source, rows ordered to keep lines from crossing. Nodes with no connection are
 // returned apart: a column of them would only push the connected ones aside.
-export function layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdge>(g: {
-  nodes: N[];
-  edges: E[];
-}): Layout<N, E> {
+export function layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdge>(
+  g: { nodes: N[]; edges: E[] },
+  direction: "right" | "down" = "right",
+): Layout<N, E> {
   const connected = new Set(g.edges.flatMap((e) => [e.from, e.to]));
   const nodes = g.nodes.filter((n) => connected.has(n.id));
   const isolated = g.nodes.filter((n) => !connected.has(n.id));
@@ -306,10 +308,23 @@ export function layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdg
     sweep([...idx].reverse().slice(1), "out");
   }
 
+  const down = direction === "down";
+  const widest = Math.max(0, ...columns.map((c) => c.length));
   const placed = new Map<string, PlacedNode<N>>();
   columns.forEach((col, l) =>
     col.forEach((n, r) =>
-      placed.set(n.id, { ...n, layer: l, x: PAD + l * (NODE_W + COL_GAP), y: PAD + r * (NODE_H + ROW_GAP) }),
+      placed.set(
+        n.id,
+        down
+          ? // top to bottom: a layer is a row, centred over the widest one
+            {
+              ...n,
+              layer: l,
+              x: PAD + (r + (widest - col.length) / 2) * (NODE_W + ACROSS_GAP),
+              y: PAD + l * (NODE_H + DOWN_GAP),
+            }
+          : { ...n, layer: l, x: PAD + l * (NODE_W + COL_GAP), y: PAD + r * (NODE_H + ROW_GAP) },
+      ),
     ),
   );
 
@@ -325,6 +340,31 @@ export function layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdg
     const a = placed.get(e.from)!;
     const b = placed.get(e.to)!;
     const off = spread(e);
+    if (down) {
+      const below = b.y > a.y;
+      if (below) {
+        const x1 = a.x + NODE_W / 2 + off;
+        const x2 = b.x + NODE_W / 2 + off;
+        const y1 = a.y + NODE_H;
+        const dy = Math.max(24, (b.y - y1) / 2);
+        return {
+          ...e,
+          path: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${b.y - dy}, ${x2} ${b.y}`,
+          mid: { x: (x1 + x2) / 2, y: (y1 + b.y) / 2 },
+        };
+      }
+      // a line back up (a loop, or a state beside the one it leaves) goes round the right-hand side
+      const x1 = a.x + NODE_W;
+      const x2 = b.x + NODE_W;
+      const y1 = a.y + NODE_H / 2 + off;
+      const y2 = b.y + NODE_H / 2 + off;
+      const out = Math.max(x1, x2) + 48;
+      return {
+        ...e,
+        path: `M ${x1} ${y1} C ${out} ${y1}, ${out} ${y2}, ${x2} ${y2}`,
+        mid: { x: out - 6, y: (y1 + y2) / 2 },
+      };
+    }
     const forward = b.x > a.x;
     const x1 = forward ? a.x + NODE_W : a.x + NODE_W / 2 + off;
     const y1 = a.y + NODE_H / 2 + (forward ? off : 0);
@@ -339,6 +379,16 @@ export function layout<N extends LayoutNode = GNode, E extends LayoutEdge = GEdg
   });
 
   const rows = Math.max(0, ...columns.map((c) => c.length));
+  if (down) {
+    const loops = placedEdges.some((e) => placed.get(e.to)!.y <= placed.get(e.from)!.y);
+    return {
+      width: PAD * 2 + widest * NODE_W + Math.max(0, widest - 1) * ACROSS_GAP + (loops ? 56 : 0),
+      height: PAD * 2 + columns.length * NODE_H + Math.max(0, columns.length - 1) * DOWN_GAP,
+      nodes: [...placed.values()],
+      edges: placedEdges,
+      isolated,
+    };
+  }
   return {
     width: PAD * 2 + columns.length * NODE_W + Math.max(0, columns.length - 1) * COL_GAP,
     height: PAD * 2 + rows * NODE_H + Math.max(0, rows - 1) * ROW_GAP,

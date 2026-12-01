@@ -92,6 +92,7 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
   const [h, dispatch] = useReducer(editHistory, firstText, startEditing);
   const [draft, setDraft] = useState<Config>(originalConfig);
   const [view, setView] = useState(isNew ? "code" : "design");
+  const [picked, setPicked] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
 
@@ -220,7 +221,13 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
           <TabsTrigger value="config">Config</TabsTrigger>
         </TabsList>
         <TabsContent value="design">
-          <DesignView definition={h.present} diagnostics={validation.diagnostics} />
+          <DesignView
+            definition={h.present}
+            diagnostics={validation.diagnostics}
+            onEdit={(text) => dispatch({ type: "edit", text, at: Date.now() })}
+            selected={picked}
+            onSelect={setPicked}
+          />
         </TabsContent>
         <TabsContent value="code">
           <CodeView
