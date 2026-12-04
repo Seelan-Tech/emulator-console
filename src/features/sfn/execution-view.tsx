@@ -25,7 +25,7 @@ import {
 import { statusVariant } from "./logic";
 import { when } from "./machines";
 
-type Execution = {
+export type Execution = {
   executionArn: string;
   name: string;
   status: string;
@@ -44,6 +44,35 @@ const MAX_PAGES = 3;
 // An execution ARN is its state machine's ARN with `execution` for `stateMachine` and the execution's name added.
 export const executionArn = (machineArn: string, name: string) =>
   `${machineArn.replace(":stateMachine:", ":execution:")}:${name}`;
+
+// An execution with its state machine's definition and its event history (the first pages of it), one call at a time.
+export async function loadExecution(tid: string, region: string | undefined, machineArn: string, arn: string) {
+  const { definition } = await callOp<{ definition?: string }>(
+    tid,
+    "sfn",
+    "DescribeStateMachine",
+    { stateMachineArn: machineArn },
+    region,
+  );
+  const described = await callOp<Execution>(tid, "sfn", "DescribeExecution", { executionArn: arn }, region);
+  const events: HistoryEvent[] = [];
+  let next: string | undefined;
+  let more = false;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const r = await callOp<{ events?: HistoryEvent[]; nextToken?: string }>(
+      tid,
+      "sfn",
+      "GetExecutionHistory",
+      { executionArn: arn, maxResults: PAGE, ...(next ? { nextToken: next } : {}) },
+      region,
+    );
+    events.push(...(r.events ?? []));
+    next = r.nextToken;
+    if (!next) break;
+    more = page === MAX_PAGES - 1;
+  }
+  return { described, events, more, definition };
+}
 
 export function ExecutionView({ machine, execution }: { machine: string; execution: string }) {
   const { tid, region } = useTarget();
@@ -67,32 +96,7 @@ export function ExecutionView({ machine, execution }: { machine: string; executi
         if (!token) break;
       }
       if (!machineArn) return null;
-      const arn = executionArn(machineArn, execution);
-      const { definition } = await callOp<{ definition?: string }>(
-        tid,
-        "sfn",
-        "DescribeStateMachine",
-        { stateMachineArn: machineArn },
-        region,
-      );
-      const described = await callOp<Execution>(tid, "sfn", "DescribeExecution", { executionArn: arn }, region);
-      const events: HistoryEvent[] = [];
-      let next: string | undefined;
-      let more = false;
-      for (let page = 0; page < MAX_PAGES; page++) {
-        const r = await callOp<{ events?: HistoryEvent[]; nextToken?: string }>(
-          tid,
-          "sfn",
-          "GetExecutionHistory",
-          { executionArn: arn, maxResults: PAGE, ...(next ? { nextToken: next } : {}) },
-          region,
-        );
-        events.push(...(r.events ?? []));
-        next = r.nextToken;
-        if (!next) break;
-        more = page === MAX_PAGES - 1;
-      }
-      return { described, events, more, definition };
+      return loadExecution(tid, region, machineArn, executionArn(machineArn, execution));
     },
     // a running execution is watched until it finishes
     refetchInterval: (q) => (q.state.data?.described.status === "RUNNING" ? 2000 : false),
