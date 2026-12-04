@@ -1,6 +1,6 @@
 "use client";
 import { useQuery } from "@tanstack/react-query";
-import { Redo2, Undo2 } from "lucide-react";
+import { Play, Redo2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useReducer, useState } from "react";
@@ -16,6 +16,8 @@ import { callOp, useMutateOp, useRunOp } from "@/lib/aws-client";
 
 import { pretty, TEMPLATES } from "../logic";
 import { type Described, useMachine } from "../machine";
+import { useRoleTrust } from "../roles";
+import { StartDialog } from "../start-dialog";
 import { CodeView } from "./code-view";
 import {
   type Config,
@@ -30,6 +32,7 @@ import {
 import { ConfigView } from "./config-view";
 import { DesignView } from "./design-view";
 import { editHistory, startEditing } from "./edit-history";
+import { type Run, RunPanel, useRunData } from "./run-panel";
 import { fromLocal, useValidation } from "./validate";
 
 // The designer of a state machine: Design, Code and Config views of one definition and its settings, with undo and
@@ -95,7 +98,11 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
   const [picked, setPicked] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [lastRun, setLastRun] = useState<Run | null>(null);
 
+  const trust = useRoleTrust(existing?.roleArn);
+  const runData = useRunData(existing?.stateMachineArn, lastRun);
   const validation = useValidation(h.present, draft.type);
   const blocking = fromLocal(h.present).filter((d) => d.severity === "ERROR");
   const settingsProblems = configProblems(draft, { isNew });
@@ -175,6 +182,16 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
             {existing && (
               <Button
                 variant="outline"
+                disabled={dirty || blocking.length > 0}
+                title={dirty ? "Save first: a run uses the saved definition" : undefined}
+                onClick={() => setStarting(true)}
+              >
+                <Play /> Run
+              </Button>
+            )}
+            {existing && (
+              <Button
+                variant="outline"
                 disabled={!dirty || saving}
                 onClick={() => {
                   dispatch({ type: "reset", text: h.saved });
@@ -228,6 +245,19 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
             selected={picked}
             onSelect={setPicked}
             roleArn={draft.roleArn}
+            runs={lastRun && lastRun.definition === h.present ? runData.timeline?.states : undefined}
+            runPanel={
+              lastRun &&
+              existing && (
+                <RunPanel
+                  machine={existing.name}
+                  run={lastRun}
+                  data={runData}
+                  hidden={lastRun.definition !== h.present}
+                  onClear={() => setLastRun(null)}
+                />
+              )
+            }
           />
         </TabsContent>
         <TabsContent value="code">
@@ -250,6 +280,21 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
           />
         </TabsContent>
       </Tabs>
+      {existing && (
+        <StartDialog
+          open={starting}
+          onOpenChange={setStarting}
+          machineArn={existing.stateMachineArn}
+          machine={existing.name}
+          definition={h.saved}
+          role={existing.roleArn}
+          roleTrust={trust.data}
+          onStarted={(e) => {
+            setLastRun({ name: e.name, arn: e.arn, definition: h.saved });
+            setView("design");
+          }}
+        />
+      )}
       <ConfirmDialog
         open={leaving !== null}
         onOpenChange={(v) => !v && setLeaving(null)}

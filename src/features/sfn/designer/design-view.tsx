@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 import { DefinitionDiagram } from "../diagram-view";
+import type { StateRun } from "../history";
 import { ACTIONS, isActionId } from "./actions";
 import { Inspector } from "./inspector";
 import {
@@ -39,7 +40,12 @@ export function DesignView({
   selected,
   onSelect: setSelected,
   roleArn = "",
+  runs,
+  runPanel,
 }: {
+  /** The states a run went through, drawn as a path on the canvas, and the panel that tells how the run went. */
+  runs?: StateRun[];
+  runPanel?: React.ReactNode;
   /** The role the machine runs as: checked for what its actions call. */
   roleArn?: string;
   definition: string;
@@ -90,8 +96,10 @@ export function DesignView({
       </div>
       <div className="grid min-w-0 content-start gap-3">
         <RoleCheck definition={definition} roleArn={roleArn} />
+        {runPanel}
         <DefinitionDiagram
           definition={definition}
+          runs={runs}
           selected={selected}
           onSelect={setSelected}
           problems={problems}
@@ -110,6 +118,8 @@ export function DesignView({
             apply={apply}
             onDelete={() => remove(selected)}
             diagnostics={diagnostics}
+            roleArn={roleArn}
+            lastRunInput={runs?.findLast((r) => r.name === selected)?.input}
           />
         ) : (
           <p className="text-muted-foreground">

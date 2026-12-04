@@ -27,6 +27,7 @@ import {
   updateState,
   usesJsonata,
 } from "./model";
+import { TestPanel } from "./test-panel";
 import type { Diagnostic } from "./validate";
 
 type State = Record<string, unknown> & { Type?: string };
@@ -42,7 +43,13 @@ export function Inspector({
   apply,
   onDelete,
   diagnostics,
+  roleArn = "",
+  lastRunInput,
 }: {
+  /** The role the machine runs as: a Task is tested with it. */
+  roleArn?: string;
+  /** What this state got in the run shown on the canvas. */
+  lastRunInput?: string;
   text: string;
   name: string;
   apply: (r: EditResult) => string | void;
@@ -115,6 +122,7 @@ export function Inspector({
           {!jsonata && <TabsTrigger value="output">Output</TabsTrigger>}
           {!jsonata && supports(RETRYING, kind) && <TabsTrigger value="errors">Error handling</TabsTrigger>}
           <TabsTrigger value="definition">Definition</TabsTrigger>
+          <TabsTrigger value="test">Test</TabsTrigger>
         </TabsList>
 
         <TabsContent value="configuration" className="grid gap-3">
@@ -197,6 +205,10 @@ export function Inspector({
           {supports(PATH_FIELDS.OutputPath, kind) &&
             pathField("OutputPath", "Output path", "Which part is passed on. Empty is all of it ($); null is nothing.")}
           {!supports(PATH_FIELDS.OutputPath, kind) && none("output settings")}
+        </TabsContent>
+
+        <TabsContent value="test">
+          <TestPanel text={text} name={name} roleArn={roleArn} lastRunInput={lastRunInput} />
         </TabsContent>
 
         <TabsContent value="errors">

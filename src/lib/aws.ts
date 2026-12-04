@@ -101,6 +101,8 @@ export async function run<T = unknown>(
       httpsAgent: new Agent({ ca: conn.ca, servername: conn.servername || undefined }),
     }),
     forcePathStyle: true,
+    // the emulator is one fixed host: a few calls (Step Functions TestState) would otherwise go to "sync-<host>"
+    disableHostPrefix: true,
   });
   try {
     const out = await client.send(new Command(input ?? {}));
