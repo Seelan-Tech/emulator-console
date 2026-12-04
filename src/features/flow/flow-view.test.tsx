@@ -43,6 +43,7 @@ function routes(over: Record<string, unknown> = {}) {
         });
       },
     ],
+    ["/kinesis/ListStreams", over.streams ?? opOk({ StreamSummaries: [] })],
     ["/lambda/ListFunctions", opOk({ Functions: [] })],
     ["/lambda/ListEventSourceMappings", over.mappings ?? opOk({ EventSourceMappings: [] })],
     ["/sfn/ListStateMachines", over.machines ?? opOk({ stateMachines: [] })],
@@ -128,6 +129,68 @@ describe("FlowView", () => {
       .find((x) => x.textContent?.includes("worker"))!;
     expect(r.textContent).toContain("billing");
     expect(r.textContent).toContain("triggers");
+  });
+});
+
+describe("Kinesis streams in the flow", () => {
+  const STREAM = "arn:aws:kinesis:us-east-1:000000000000:stream/clicks";
+  const mapping = (source: string) =>
+    opOk({
+      EventSourceMappings: [
+        {
+          UUID: "m1",
+          FunctionArn: "arn:aws:lambda:us-east-1:000000000000:function:worker",
+          EventSourceArn: source,
+          State: "Enabled",
+        },
+      ],
+    });
+  const streams = opOk({
+    StreamSummaries: [
+      { StreamName: "clicks", StreamARN: STREAM, StreamModeDetails: { StreamMode: "ON_DEMAND" } },
+      { StreamName: "idle", StreamARN: STREAM.replace("clicks", "idle") },
+    ],
+  });
+
+  test("a stream is a box with a link to its page, and a mapping is a line from it to the function", async () => {
+    routes({ streams, mappings: mapping(STREAM) });
+    renderApp(<FlowView />);
+    const table = await screen.findByTestId("flow-table");
+    const r = within(table)
+      .getAllByRole("row")
+      .find((x) => x.textContent?.includes("worker"))!;
+    expect(r.textContent).toContain("clicks");
+    expect(r.textContent).toContain("triggers");
+    expect(screen.getAllByRole("link", { name: /Kinesis stream\s*clicks/ })[0]).toHaveAttribute(
+      "href",
+      "/t/t1/kinesis/clicks",
+    );
+  });
+
+  test("a mapping through a consumer is still a line from the stream, and says which consumer", async () => {
+    routes({ streams, mappings: mapping(`${STREAM}/consumer/fanout:1796420621`) });
+    renderApp(<FlowView />);
+    const table = await screen.findByTestId("flow-table");
+    const r = within(table)
+      .getAllByRole("row")
+      .find((x) => x.textContent?.includes("worker"))!;
+    expect(r.textContent).toContain("clicks");
+    expect(r.textContent).toContain("via consumer fanout");
+  });
+
+  test("a stream with no function reading it is listed apart", async () => {
+    routes({ streams });
+    renderApp(<FlowView />);
+    await screen.findByTestId("flow-table");
+    expect(within(screen.getByRole("region", { name: "Not connected" })).getByText("idle")).toBeInTheDocument();
+  });
+
+  test("a Kinesis that does not answer is a warning", async () => {
+    routes({
+      streams: new Response(JSON.stringify({ ok: false, ms: 1, error: { name: "Boom", message: "no streams" } })),
+    });
+    renderApp(<FlowView />);
+    expect(await screen.findByText(/Could not read Kinesis: no streams/)).toBeInTheDocument();
   });
 });
 

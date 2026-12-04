@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 
+import { makeZip } from "../src/features/lambda/zip";
 import { expect, test, uniq } from "./fixtures";
 
 test("the message flow shows who delivers to whom, what is missing a permission and dead-letter queues", async ({
@@ -311,5 +312,95 @@ test("the message flow draws a state machine's tasks to what they call, and says
     }
     for (const r of [names.badRole, names.goodRole]) await call("iam", "DeleteRole", { RoleName: r }).catch(() => {});
     if (queueUrl) await call("sqs", "DeleteQueue", { QueueUrl: queueUrl }).catch(() => {});
+  }
+});
+
+test("the message flow draws a Kinesis stream and the function that reads it, and lists an unread stream apart", async ({
+  page,
+  target,
+  call,
+}) => {
+  const stream = uniq("e2e-flow-k");
+  const idle = uniq("e2e-flow-idle");
+  const fn = uniq("e2e-flow-fn");
+  const role = uniq("e2e-flow-role");
+  let uuid: string | undefined;
+  try {
+    // the emulator checks that the function's role may read the stream
+    const roleArn = (
+      await call("iam", "CreateRole", {
+        RoleName: role,
+        AssumeRolePolicyDocument: JSON.stringify({
+          Version: "2012-10-17",
+          Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
+        }),
+      })
+    ).Role.Arn as string;
+    await call("iam", "PutRolePolicy", {
+      RoleName: role,
+      PolicyName: "kinesis-read",
+      PolicyDocument: JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [
+          {
+            Effect: "Allow",
+            Action: [
+              "kinesis:GetRecords",
+              "kinesis:GetShardIterator",
+              "kinesis:DescribeStream",
+              "kinesis:DescribeStreamSummary",
+              "kinesis:ListShards",
+              "kinesis:ListStreams",
+            ],
+            Resource: "*",
+          },
+        ],
+      }),
+    });
+    await call("lambda", "CreateFunction", {
+      FunctionName: fn,
+      Runtime: "python3.12",
+      Role: roleArn,
+      Handler: "index.handler",
+      Code: {
+        ZipFile: { $base64: Buffer.from(makeZip("index.py", "def handler(e, c):\n    return 1\n")).toString("base64") },
+      },
+    });
+    for (let i = 0; i < 60; i++) {
+      const c = await call("lambda", "GetFunctionConfiguration", { FunctionName: fn });
+      if (c.State === "Active" && c.LastUpdateStatus !== "InProgress") break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    await call("kinesis", "CreateStream", { StreamName: stream, ShardCount: 1 });
+    await call("kinesis", "CreateStream", { StreamName: idle, ShardCount: 1 });
+    const arn = (await call("kinesis", "DescribeStreamSummary", { StreamName: stream })).StreamDescriptionSummary
+      .StreamARN as string;
+    uuid = (
+      await call("lambda", "CreateEventSourceMapping", {
+        FunctionName: fn,
+        EventSourceArn: arn,
+        StartingPosition: "TRIM_HORIZON",
+        BatchSize: 5,
+      })
+    ).UUID as string;
+
+    await page.goto(`/t/${target.tid}/flow`);
+    const row = page.getByTestId("flow-table").getByRole("row").filter({ hasText: stream }).filter({ hasText: fn });
+    await expect(row).toContainText("triggers");
+    await expect(page.getByTestId("flow-card").filter({ hasText: stream })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: new RegExp(`Kinesis stream\\s*${stream}`) }).first()).toHaveAttribute(
+      "href",
+      `/t/${target.tid}/kinesis/${stream}`,
+    );
+    // a stream nothing reads is listed apart, not drawn
+    await expect(page.getByRole("region", { name: "Not connected" })).toContainText(idle);
+    await expect(page.getByTestId("flow-card").filter({ hasText: idle })).toHaveCount(0);
+  } finally {
+    if (uuid) await call("lambda", "DeleteEventSourceMapping", { UUID: uuid }).catch(() => {});
+    await call("lambda", "DeleteFunction", { FunctionName: fn }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 2000));
+    for (const n of [stream, idle]) await call("kinesis", "DeleteStream", { StreamName: n }).catch(() => {});
+    await call("iam", "DeleteRolePolicy", { RoleName: role, PolicyName: "kinesis-read" }).catch(() => {});
+    await call("iam", "DeleteRole", { RoleName: role }).catch(() => {});
   }
 });

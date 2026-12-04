@@ -182,3 +182,63 @@ test("Kinesis: put records, read them back per shard, see shards close after a r
     await call("kinesis", "DeleteStream", { StreamName: name });
   }
 });
+
+test("Kinesis: register and deregister a consumer, change the shard count and the mode", async ({
+  page,
+  target,
+  call,
+}) => {
+  const name = uniq("e2e-k");
+  await call("kinesis", "CreateStream", { StreamName: name, ShardCount: 2 });
+  const status = async () => (await summary(call, name)).StreamStatus as string;
+  const active = async () => (await status()) === "ACTIVE";
+  try {
+    await expect.poll(active, { timeout: 20_000 }).toBe(true);
+    await page.goto(`${target.base}/kinesis/${name}`);
+
+    // consumers: a name that is not valid is refused, one is registered, becomes active, and is deregistered after asking
+    await page.getByRole("tab", { name: /^Consumers/ }).click();
+    await expect(page.getByText("No consumers")).toBeVisible();
+    await page.getByLabel("Consumer name").fill("bad name");
+    await expect(page.getByText(/Letters, digits/)).toBeVisible();
+    await page.getByLabel("Consumer name").fill("fanout");
+    await page.getByRole("button", { name: "Register consumer" }).click();
+    const row = page.getByRole("row").filter({ hasText: "fanout" });
+    await expect(row.getByText("active")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("tab", { name: "Consumers (1)" })).toBeVisible();
+    await page.getByLabel("Consumer name").fill("fanout");
+    await expect(page.getByText(/A consumer named “fanout” exists/)).toBeVisible();
+    await page.getByRole("button", { name: "Deregister consumer fanout" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Deregister" }).click();
+    await expect(page.getByText("No consumers")).toBeVisible({ timeout: 20_000 });
+
+    // capacity: more than double is refused, then 4 shards; the old ones close
+    await page.getByRole("tab", { name: "Settings" }).click();
+    await page.getByLabel(/New shard count/).fill("5");
+    await expect(page.getByText(/at most double the shards: up to 4/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change shard count" })).toBeDisabled();
+    await page.getByLabel(/New shard count/).fill("4");
+    await page.getByRole("button", { name: "Change shard count" }).click();
+    await expectToast(page, "Changing to 4 shards");
+    await expect.poll(async () => (await summary(call, name)).OpenShardCount, { timeout: 30_000 }).toBe(4);
+    await expect.poll(active, { timeout: 30_000 }).toBe(true);
+    await page.getByRole("tab", { name: /^Shards/ }).click();
+    await expect(page.getByText("4 open, 2 closed")).toBeVisible();
+
+    // mode: to on-demand, where the shard count form goes away
+    await page.getByRole("tab", { name: "Settings" }).click();
+    await expect(page.getByRole("button", { name: "Switch to on-demand" })).toBeEnabled({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Switch to on-demand" }).click();
+    await expect
+      .poll(async () => (await summary(call, name)).StreamModeDetails.StreamMode, { timeout: 30_000 })
+      .toBe("ON_DEMAND");
+    await expect(page.getByRole("button", { name: "Switch to provisioned" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByLabel(/New shard count/)).toHaveCount(0);
+  } finally {
+    await expect
+      .poll(active, { timeout: 30_000 })
+      .toBe(true)
+      .catch(() => {});
+    await call("kinesis", "DeleteStream", { StreamName: name, EnforceConsumerDeletion: true });
+  }
+});

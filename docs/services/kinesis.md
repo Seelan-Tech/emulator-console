@@ -13,7 +13,7 @@ Deleting a stream asks for its name. If the stream has consumers, the dialog say
 
 ## A stream
 
-Opening a stream shows its **Overview** (mode, open shards, retention, consumers, encryption, creation time and ARN) and three tabs: **Records**, **Shards** and **Settings**. While the emulator has the stream `updating` (after a change of shard count, encryption or mode) it refuses further changes, so putting records and the settings are disabled with a note until the stream is `active` again.
+Opening a stream shows its **Overview** (mode, open shards, retention, consumers, encryption, creation time and ARN) and four tabs: **Records**, **Shards**, **Consumers** and **Settings**. While the emulator has the stream `updating` (after a change of shard count, encryption or mode) it refuses further changes, so putting records and the settings are disabled with a note until the stream is `active` again.
 
 The ARN has a copy button, and streams are in the [command palette](../command-palette.md) too (**Kinesis stream**).
 
@@ -42,7 +42,18 @@ Each record shows its sequence number, partition key, arrival time and size, and
 
 **Shards** lists every shard with its **state**, the part of the hash key space it covers (as a percentage, so a stream of four shards shows 0% – 25% and so on), its parent, and its first and last sequence number. After the shard count is changed the old shards stay, **closed**, with the shards that replaced them noted as **into …**: a closed shard keeps its records until they expire, and can still be read. Open shards are listed first.
 
+## Consumers
+
+**Consumers** lists the enhanced fan-out consumers of the stream: each reads with its own throughput instead of sharing the read limit of the shards. **Register consumer** takes a name (letters, digits, `-`, `_` and `.`, up to 128 characters); a name that exists is refused. A consumer is `creating` for a moment and `active` after, and the list is read again until it settles. **Deregister** asks first, because anything that reads through the consumer stops receiving records. A Lambda event source mapping can read through a consumer, and [Message flow](../message-flow.md) draws it from the stream.
+
 ## Settings
+
+**Capacity** is first.
+
+- **Change shard count** takes the new number of shards (a provisioned stream only) and uses uniform scaling. One change can at most double the open shards or halve them (rounded up), as in AWS, and the form says what is allowed. The old shards close and new ones open, and the stream is `updating` for a few seconds; see [Shards](#shards).
+- **Switch to on-demand** or **Switch to provisioned** changes the capacity mode. An on-demand stream has no shard count to set.
+
+The rest of the settings:
 
 | Setting | What it does |
 | --- | --- |
@@ -51,6 +62,7 @@ Each record shows its sequence number, partition key, arrival time and size, and
 | **Encryption** | **Turn on** encrypts the stream with a KMS key, chosen from `alias/aws/kinesis` and the aliases on the [KMS](other-services.md) side of the target; **Turn off** removes it. |
 | **Tags** | Add and remove tags. A key that exists has to be removed before its value is changed. |
 
-## Not yet
+## In other places
 
-Consumers and changing the shard count or mode from the screen are coming. Until then they are in the [operation runner](other-services.md).
+- [Message flow](../message-flow.md) draws each stream as a box with a line to the functions that read it.
+- The [fixture editor](../fixtures.md#adding-an-assertion) has ready-made assertions for a stream: it is active, it has N open shards, it has N consumers.

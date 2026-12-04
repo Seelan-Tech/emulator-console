@@ -54,14 +54,19 @@ export function KinesisStreams() {
       }
       const rows: Summary[] = [];
       for (const StreamName of names.sort()) {
-        const { StreamDescriptionSummary } = await callOp<{ StreamDescriptionSummary?: Summary }>(
-          tid,
-          "kinesis",
-          "DescribeStreamSummary",
-          { StreamName },
-          region,
-        );
-        rows.push({ StreamName, ...StreamDescriptionSummary });
+        try {
+          const { StreamDescriptionSummary } = await callOp<{ StreamDescriptionSummary?: Summary }>(
+            tid,
+            "kinesis",
+            "DescribeStreamSummary",
+            { StreamName },
+            region,
+          );
+          rows.push({ StreamName, ...StreamDescriptionSummary });
+        } catch (e) {
+          // deleted since it was listed (by someone else, or by a delete that is finishing): it is simply gone
+          if ((e as { awsName?: string }).awsName !== "ResourceNotFoundException") throw e;
+        }
       }
       return rows;
     },

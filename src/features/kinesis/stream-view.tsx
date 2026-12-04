@@ -15,6 +15,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMutateOp, useOp, useRunOp } from "@/lib/aws-client";
 
+import { ConsumersView, useConsumers } from "./consumers-view";
 import {
   isBusy,
   metricChanges,
@@ -26,6 +27,7 @@ import {
   type Summary,
   type Tag,
   validateRetention,
+  validateShardTarget,
   validateTag,
 } from "./logic";
 import { RecordsView } from "./records-view";
@@ -45,6 +47,7 @@ export function KinesisStreamView({ stream }: { stream: string }) {
   const s = summary.data?.StreamDescriptionSummary;
   const busy = isBusy(s?.StreamStatus);
   const shards = useShards(stream);
+  const consumers = useConsumers(s?.StreamARN);
 
   return (
     <div className="mx-auto w-full max-w-5xl p-6">
@@ -79,6 +82,9 @@ export function KinesisStreamView({ stream }: { stream: string }) {
             <TabsList>
               <TabsTrigger value="records">Records</TabsTrigger>
               <TabsTrigger value="shards">Shards{shards.data ? ` (${shards.data.length})` : ""}</TabsTrigger>
+              <TabsTrigger value="consumers">
+                Consumers{consumers.data ? ` (${consumers.data.length})` : ""}
+              </TabsTrigger>
               <TabsTrigger value="settings">Settings</TabsTrigger>
             </TabsList>
             <TabsContent value="records">
@@ -87,7 +93,11 @@ export function KinesisStreamView({ stream }: { stream: string }) {
             <TabsContent value="shards">
               <ShardsView stream={stream} />
             </TabsContent>
+            <TabsContent value="consumers">
+              <ConsumersView arn={s?.StreamARN} disabled={busy} />
+            </TabsContent>
             <TabsContent value="settings" className="grid gap-6">
+              <Capacity stream={stream} s={s!} disabled={busy} />
               <Retention stream={stream} hours={s?.RetentionPeriodHours ?? 24} disabled={busy} />
               <Metrics stream={stream} on={metricsOf(s!)} disabled={busy} />
               <Encryption stream={stream} s={s!} disabled={busy} />
@@ -359,6 +369,77 @@ function Tags({ stream }: { stream: string }) {
         </Button>
         {error && <p className="text-xs text-destructive">{error}</p>}
       </form>
+    </Section>
+  );
+}
+
+function Capacity({ stream, s, disabled }: { stream: string; s: Summary; disabled: boolean }) {
+  const onDemand = modeOf(s) === "on-demand";
+  const current = s.OpenShardCount ?? 1;
+  const [target, setTarget] = useState("");
+  const reshard = useMutateOp("kinesis", "UpdateShardCount");
+  const mode = useMutateOp("kinesis", "UpdateStreamMode");
+  const error = target ? validateShardTarget(target, current) : null;
+  return (
+    <Section
+      title="Capacity"
+      hint={
+        onDemand
+          ? "An on-demand stream manages its shards itself."
+          : "A provisioned stream has the shards you give it. Changing the count closes the old shards and opens new ones."
+      }
+    >
+      {!onDemand && (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await reshard
+              .mutateAsync({ StreamName: stream, TargetShardCount: Number(target), ScalingType: "UNIFORM_SCALING" })
+              .then(
+                () => {
+                  setTarget("");
+                  toast.success(`Changing to ${target} shards`);
+                },
+                () => {},
+              );
+          }}
+        >
+          <div className="grid gap-1.5">
+            <Label htmlFor="k-target">New shard count (now {current})</Label>
+            <Input
+              id="k-target"
+              className="w-32"
+              inputMode="numeric"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+              aria-invalid={!!error}
+              disabled={disabled}
+            />
+          </div>
+          <Button disabled={disabled || !target || !!error || reshard.isPending}>
+            {reshard.isPending && <Spinner />} Change shard count
+          </Button>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </form>
+      )}
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <span>
+          Mode: <Badge variant="outline">{onDemand ? "on-demand" : "provisioned"}</Badge>
+        </span>
+        <Button
+          variant="outline"
+          disabled={disabled || mode.isPending}
+          onClick={() =>
+            mode.mutate({
+              StreamARN: s.StreamARN,
+              StreamModeDetails: { StreamMode: onDemand ? "PROVISIONED" : "ON_DEMAND" },
+            })
+          }
+        >
+          {mode.isPending && <Spinner />} Switch to {onDemand ? "provisioned" : "on-demand"}
+        </Button>
+      </div>
     </Section>
   );
 }

@@ -113,7 +113,7 @@ test("a queue's dead-letter queue and an event source mapping are edges", () => 
   );
   // the version in the ARN does not make a second function
   assert.equal(g.nodes.filter((n) => n.kind === "function").length, 1);
-  assert.equal(g.nodes.find((n) => n.label === "clicks")!.kind, "other");
+  assert.equal(g.nodes.find((n) => n.label === "clicks")!.kind, "stream");
 });
 
 test("a node goes one column right of everything that feeds it", () => {
@@ -216,7 +216,7 @@ test("a rule's target that was not found, or is not a queue, function or topic, 
       rules: [
         rule("default", "r", [
           { id: "q", arn: Q("gone"), health: "missing" as never },
-          { id: "k", arn: "arn:aws:kinesis:us-east-1:0:stream/clicks", health: "not-checked" as never },
+          { id: "k", arn: "arn:aws:firehose:us-east-1:0:deliverystream/clicks", health: "not-checked" as never },
         ]),
       ],
     }),
@@ -542,4 +542,62 @@ test("a line back up in a top-to-bottom layout goes round the side, with room fo
   const c = l.nodes.find((n) => n.id === "c")!;
   assert.ok(l.edges.find((e) => e.id === "cb")!.mid.x > c.x + NODE_W);
   assert.ok(l.width > c.x + NODE_W);
+});
+
+const K = (n: string) => `arn:aws:kinesis:us-east-1:0:stream/${n}`;
+
+test("a Kinesis stream is a box that feeds the functions that read it", () => {
+  const g = buildGraph(
+    input({
+      streams: [
+        { name: "clicks", arn: K("clicks"), mode: "provisioned" },
+        { name: "idle", arn: K("idle"), mode: "on-demand" },
+      ],
+      functions: [{ name: "worker", arn: F("worker") }],
+      mappings: [{ id: "m", functionArn: F("worker"), eventSourceArn: K("clicks") }],
+    }),
+  );
+  const clicks = g.nodes.find((n) => n.label === "clicks")!;
+  assert.deepEqual(
+    [clicks.kind, clicks.ghost, clicks.href, clicks.sub],
+    ["stream", undefined, "/t/1/kinesis/clicks", "data stream · provisioned"],
+  );
+  assert.equal(g.nodes.find((n) => n.label === "idle")!.sub, "data stream · on-demand");
+  assert.deepEqual(
+    g.edges.map((e) => [e.kind, e.from, e.to.split(":").pop()]),
+    [["event-source", K("clicks"), "worker"]],
+  );
+});
+
+test("a mapping that reads through a consumer draws a line from the stream and names the consumer", () => {
+  const g = buildGraph(
+    input({
+      streams: [{ name: "clicks", arn: K("clicks") }],
+      functions: [{ name: "worker", arn: F("worker") }],
+      mappings: [
+        {
+          id: "m",
+          functionArn: F("worker"),
+          eventSourceArn: `${K("clicks")}/consumer/fanout:1796420621`,
+          state: "Disabled",
+        },
+      ],
+    }),
+  );
+  assert.equal(g.nodes.filter((n) => n.kind === "stream").length, 1);
+  assert.deepEqual(
+    g.edges.map((e) => [e.from, e.note]),
+    [[K("clicks"), "via consumer fanout · Disabled"]],
+  );
+});
+
+test("a stream a mapping names that was not found is a ghost stream, not an outside box", () => {
+  const g = buildGraph(
+    input({
+      functions: [{ name: "worker", arn: F("worker") }],
+      mappings: [{ id: "m", functionArn: F("worker"), eventSourceArn: `${K("gone")}/consumer/c:1` }],
+    }),
+  );
+  const gone = g.nodes.find((n) => n.label === "gone")!;
+  assert.deepEqual([gone.kind, gone.ghost, gone.sub], ["stream", true, "not found here"]);
 });

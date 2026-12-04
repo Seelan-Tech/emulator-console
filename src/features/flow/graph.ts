@@ -4,7 +4,7 @@ import { arnName, deliversOnEmulator, type Health } from "../sns/logic";
 // functions, which queues are dead-letter queues of others and which rules send events from a bus to what. Pure (no calls, no React): the view feeds it what it
 // read, and the layout turns it into columns.
 
-export type NodeKind = "topic" | "queue" | "function" | "bus" | "machine" | "other";
+export type NodeKind = "topic" | "queue" | "function" | "bus" | "machine" | "stream" | "other";
 export type GNode = {
   id: string; // an ARN, or ext:… for something that has none
   kind: NodeKind;
@@ -45,6 +45,8 @@ export type FlowInput = {
     deadLetterTargetArn?: string;
   }[];
   functions: { name: string; arn: string }[];
+  // Kinesis streams, as the sources of Lambda event source mappings.
+  streams?: { name: string; arn: string; mode?: string }[];
   mappings: { id: string; functionArn: string; eventSourceArn: string; state?: string }[];
   // The state machines, with what their Task states call and whether Step Functions can assume the role they run as.
   machines?: {
@@ -67,6 +69,8 @@ export type FlowInput = {
 // A function ARN with a version or alias (…:function:name:live) is the function itself.
 const baseFunctionArn = (arn: string) => arn.split(":").slice(0, 7).join(":");
 const arnService = (arn: string) => arn.split(":")[2] ?? "";
+// A mapping can read a stream through a consumer (…:stream/name/consumer/c:123): the box is the stream.
+const consumerOf = (arn: string) => /^(arn:[^:]*:kinesis:[^:]*:[^:]*:stream\/[^/]+)\/consumer\/([^:]+)/.exec(arn);
 
 export function buildGraph(input: FlowInput): Graph {
   const nodes = new Map<string, GNode>();
@@ -94,6 +98,14 @@ export function buildGraph(input: FlowInput): Graph {
       href: `${input.base}/sqs/${encodeURIComponent(q.name)}`,
     });
   }
+  for (const k of input.streams ?? [])
+    add({
+      id: k.arn,
+      kind: "stream",
+      label: k.name,
+      sub: k.mode ? `data stream · ${k.mode}` : "data stream",
+      href: `${input.base}/kinesis/${encodeURIComponent(k.name)}`,
+    });
   for (const f of input.functions)
     add({
       id: baseFunctionArn(f.arn),
@@ -104,14 +116,23 @@ export function buildGraph(input: FlowInput): Graph {
 
   // Something that an edge names but the reads did not find.
   const ensure = (arn: string): string => {
-    const id = arnService(arn) === "lambda" ? baseFunctionArn(arn) : arn;
+    const id = arnService(arn) === "lambda" ? baseFunctionArn(arn) : (consumerOf(arn)?.[1] ?? arn);
     if (nodes.has(id)) return id;
     const svc = arnService(arn);
-    const kind: NodeKind = svc === "sqs" ? "queue" : svc === "lambda" ? "function" : svc === "sns" ? "topic" : "other";
+    const kind: NodeKind =
+      svc === "sqs"
+        ? "queue"
+        : svc === "lambda"
+          ? "function"
+          : svc === "sns"
+            ? "topic"
+            : svc === "kinesis"
+              ? "stream"
+              : "other";
     add({
       id,
       kind,
-      label: arnName(arn).split("/").pop() ?? arnName(arn),
+      label: arnName(id).split("/").pop() ?? arnName(id),
       sub: kind === "other" ? svc || "other" : "not found here",
       ghost: true,
     });
@@ -148,12 +169,14 @@ export function buildGraph(input: FlowInput): Graph {
   for (const m of input.mappings) {
     const from = ensure(m.eventSourceArn);
     const to = ensure(m.functionArn);
+    const consumer = consumerOf(m.eventSourceArn)?.[2];
+    const state = m.state && m.state !== "Enabled" ? m.state : undefined;
     edges.push({
       id: `esm:${m.id}`,
       kind: "event-source",
       from,
       to,
-      note: m.state && m.state !== "Enabled" ? m.state : undefined,
+      note: [consumer ? `via consumer ${consumer}` : "", state ?? ""].filter(Boolean).join(" · ") || undefined,
     });
   }
 

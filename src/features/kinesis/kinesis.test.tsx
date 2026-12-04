@@ -66,6 +66,32 @@ describe("KinesisStreams", () => {
     expect(screen.getByRole("link", { name: "orders" })).toHaveAttribute("href", "/t/t1/kinesis/orders");
   });
 
+  test("a stream that was deleted since it was listed is left out, and the others still show", async () => {
+    mockFetch([
+      ["/kinesis/ListStreams", opOk({ StreamNames: ["gone", "orders"] })],
+      [
+        "/kinesis/DescribeStreamSummary",
+        (_u: string, init?: RequestInit) =>
+          (JSON.parse(init?.body as string) as { StreamName: string }).StreamName === "gone"
+            ? opFail("ResourceNotFoundException", "Stream gone under account 0 not found.", 400)
+            : opOk({ StreamDescriptionSummary: summary() }),
+      ],
+    ]);
+    renderApp(<KinesisStreams />);
+    expect(await screen.findByRole("link", { name: "orders" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "gone" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("any other error reading a stream is shown", async () => {
+    mockFetch([
+      ["/kinesis/ListStreams", opOk({ StreamNames: ["orders"] })],
+      ["/kinesis/DescribeStreamSummary", opFail("AccessDenied", "not allowed", 403)],
+    ]);
+    renderApp(<KinesisStreams />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("not allowed");
+  });
+
   test("creating a provisioned stream sends its shard count, an on-demand one sends none", async () => {
     const fetch = mockFetch([
       ["/kinesis/ListStreams", opOk({ StreamNames: [] })],
@@ -115,6 +141,9 @@ describe("KinesisStreamView", () => {
       ["/kinesis/DescribeStreamSummary", opOk({ StreamDescriptionSummary: s })],
       ["/kinesis/ListTagsForStream", opOk({ Tags: tags })],
       ["/kinesis/ListShards", opOk({ Shards: [] })],
+      ["/kinesis/ListStreamConsumers", opOk({ Consumers: [] })],
+      ["/kinesis/UpdateShardCount", opOk({})],
+      ["/kinesis/UpdateStreamMode", opOk({})],
       ["/kms/ListAliases", opOk({ Aliases: [{ AliasName: "alias/orders-key" }] })],
       ["/kinesis/IncreaseStreamRetentionPeriod", opOk({})],
       ["/kinesis/DecreaseStreamRetentionPeriod", opOk({})],
@@ -409,5 +438,145 @@ describe("Records tab", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Read" }));
     await userEvent.click(await screen.findByRole("button", { name: "Next 10" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/expired .* Read again/);
+  });
+});
+
+describe("Consumers tab", () => {
+  const ARN = summary().StreamARN;
+  const consumer = (name: string, status = "ACTIVE") => ({
+    ConsumerName: name,
+    ConsumerARN: `${ARN}/consumer/${name}:1`,
+    ConsumerStatus: status,
+    ConsumerCreationTimestamp: "2026-12-04T10:00:00.000Z",
+  });
+  const routes = (consumers: object[] = []) =>
+    mockFetch([
+      ["/kinesis/DescribeStreamSummary", opOk({ StreamDescriptionSummary: summary() })],
+      ["/kinesis/ListShards", opOk({ Shards: [] })],
+      ["/kinesis/ListStreamConsumers", opOk({ Consumers: consumers })],
+      ["/kinesis/RegisterStreamConsumer", opOk({})],
+      ["/kinesis/DeregisterStreamConsumer", opOk({})],
+    ]);
+  const open = async () => userEvent.click(await screen.findByRole("tab", { name: /^Consumers/ }));
+  const calls = (fetch: ReturnType<typeof routes>, op: string) =>
+    fetch.mock.calls
+      .map((_, i) => callInfo(fetch, i))
+      .filter((c) => c.method === "POST" && c.url.includes(`/kinesis/${op}`));
+
+  test("lists the consumers with their status, and the tab says how many", async () => {
+    const fetch = routes([consumer("beta", "CREATING"), consumer("alpha")]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    expect(await screen.findByRole("tab", { name: "Consumers (2)" })).toBeInTheDocument();
+    await open();
+    const alpha = (await screen.findByText("alpha")).closest("tr")!;
+    expect(within(alpha).getByText("active")).toBeInTheDocument();
+    expect(within(screen.getByText("beta").closest("tr")!).getByText("creating")).toBeInTheDocument();
+    // sorted by name, and read for the stream's ARN
+    expect(screen.getAllByRole("row").map((r) => r.textContent)[1]).toContain("alpha");
+    expect(calls(fetch, "ListStreamConsumers")[0]!.body).toEqual({ StreamARN: ARN });
+    // a consumer that is being created cannot be deregistered yet
+    expect(screen.getByRole("button", { name: "Deregister consumer beta" })).toBeDisabled();
+  });
+
+  test("a consumer is registered by name, and a name that exists or is not valid is refused", async () => {
+    const fetch = routes([consumer("alpha")]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await open();
+    await userEvent.type(await screen.findByLabelText("Consumer name"), "alpha");
+    expect(screen.getByText(/A consumer named “alpha” exists/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Register consumer" })).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText("Consumer name"));
+    await userEvent.type(screen.getByLabelText("Consumer name"), "a b");
+    expect(screen.getByText(/Letters, digits/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Consumer name"));
+    await userEvent.type(screen.getByLabelText("Consumer name"), "fanout");
+    await userEvent.click(screen.getByRole("button", { name: "Register consumer" }));
+    await waitFor(() => expect(calls(fetch, "RegisterStreamConsumer")).toHaveLength(1));
+    expect(calls(fetch, "RegisterStreamConsumer")[0]!.body).toEqual({ StreamARN: ARN, ConsumerName: "fanout" });
+  });
+
+  test("deregistering asks first", async () => {
+    const fetch = routes([consumer("alpha")]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await open();
+    await userEvent.click(await screen.findByRole("button", { name: "Deregister consumer alpha" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/stops receiving records/)).toBeInTheDocument();
+    expect(calls(fetch, "DeregisterStreamConsumer")).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deregister" }));
+    await waitFor(() => expect(calls(fetch, "DeregisterStreamConsumer")).toHaveLength(1));
+    expect(calls(fetch, "DeregisterStreamConsumer")[0]!.body).toEqual({ StreamARN: ARN, ConsumerName: "alpha" });
+  });
+
+  test("a stream with none says so", async () => {
+    routes([]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await open();
+    expect(await screen.findByText("No consumers")).toBeInTheDocument();
+  });
+});
+
+describe("Capacity", () => {
+  const routes = (s: object) =>
+    mockFetch([
+      ["/kinesis/DescribeStreamSummary", opOk({ StreamDescriptionSummary: s })],
+      ["/kinesis/ListShards", opOk({ Shards: [] })],
+      ["/kinesis/ListStreamConsumers", opOk({ Consumers: [] })],
+      ["/kinesis/ListTagsForStream", opOk({ Tags: [] })],
+      ["/kms/ListAliases", opOk({ Aliases: [] })],
+      ["/kinesis/UpdateShardCount", opOk({})],
+      ["/kinesis/UpdateStreamMode", opOk({})],
+    ]);
+  const settings = async () => userEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+  const bodyOf = (fetch: ReturnType<typeof routes>, op: string) => {
+    const i = fetch.mock.calls.findIndex((_, n) => callInfo(fetch, n).url.includes(`/kinesis/${op}`));
+    return callInfo(fetch, i).body;
+  };
+
+  test("the shard count changes within double or half, and says what is allowed", async () => {
+    const fetch = routes(summary());
+    renderApp(<KinesisStreamView stream="orders" />);
+    await settings();
+    const input = await screen.findByLabelText(/New shard count/);
+    await userEvent.type(input, "5");
+    expect(screen.getByText(/at most double the shards: up to 4/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change shard count" })).toBeDisabled();
+    await userEvent.clear(input);
+    await userEvent.type(input, "2");
+    expect(screen.getByText(/has 2 open shards already/)).toBeInTheDocument();
+    await userEvent.clear(input);
+    await userEvent.type(input, "4");
+    await userEvent.click(screen.getByRole("button", { name: "Change shard count" }));
+    await waitFor(() => expect(posted(fetch, "/kinesis/UpdateShardCount")).toBe(true));
+    expect(bodyOf(fetch, "UpdateShardCount")).toEqual({
+      StreamName: "orders",
+      TargetShardCount: 4,
+      ScalingType: "UNIFORM_SCALING",
+    });
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Changing to 4 shards"));
+  });
+
+  test("an on-demand stream has no shard count, and can be switched to provisioned", async () => {
+    const fetch = routes(summary({ StreamModeDetails: { StreamMode: "ON_DEMAND" } }));
+    renderApp(<KinesisStreamView stream="orders" />);
+    await settings();
+    await userEvent.click(await screen.findByRole("button", { name: "Switch to provisioned" }));
+    expect(screen.queryByLabelText(/New shard count/)).toBeNull();
+    await waitFor(() => expect(posted(fetch, "/kinesis/UpdateStreamMode")).toBe(true));
+    expect(bodyOf(fetch, "UpdateStreamMode")).toEqual({
+      StreamARN: "arn:aws:kinesis:us-east-1:000000000000:stream/orders",
+      StreamModeDetails: { StreamMode: "PROVISIONED" },
+    });
+  });
+
+  test("a provisioned stream is switched to on-demand", async () => {
+    const fetch = routes(summary());
+    renderApp(<KinesisStreamView stream="orders" />);
+    await settings();
+    await userEvent.click(await screen.findByRole("button", { name: "Switch to on-demand" }));
+    await waitFor(() => expect(posted(fetch, "/kinesis/UpdateStreamMode")).toBe(true));
+    expect((bodyOf(fetch, "UpdateStreamMode") as { StreamModeDetails: unknown }).StreamModeDetails).toEqual({
+      StreamMode: "ON_DEMAND",
+    });
   });
 });

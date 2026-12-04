@@ -89,3 +89,32 @@ export type Summary = {
 
 export const modeOf = (s: Summary) => (s.StreamModeDetails?.StreamMode === "ON_DEMAND" ? "on-demand" : "provisioned");
 export const metricsOf = (s: Summary) => s.EnhancedMonitoring?.flatMap((m) => m.ShardLevelMetrics ?? []) ?? [];
+
+export function validateConsumerName(name: string): string | null {
+  if (!name) return "Enter a name";
+  if (name.length > 128) return "Use at most 128 characters";
+  if (!/^[A-Za-z0-9_.-]+$/.test(name)) return "Letters, digits, hyphens, underscores and dots only";
+  return null;
+}
+
+// An enhanced fan-out consumer: it has its own read throughput, and is created and deleted over a few seconds.
+export type Consumer = {
+  ConsumerName?: string;
+  ConsumerARN?: string;
+  ConsumerStatus?: string;
+  ConsumerCreationTimestamp?: string | number;
+};
+export const consumerBusy = (c: Consumer) => c.ConsumerStatus === "CREATING" || c.ConsumerStatus === "DELETING";
+
+// One call can at most double the open shards or halve them (rounded up).
+export const shardLimits = (current: number) => ({ min: Math.ceil(current / 2), max: current * 2 });
+
+export function validateShardTarget(v: string, current: number): string | null {
+  if (!/^\d+$/.test(v.trim())) return "Use a whole number";
+  const n = Number(v);
+  const { min, max } = shardLimits(current);
+  if (n === current) return `The stream has ${current} open shard${current === 1 ? "" : "s"} already`;
+  if (n > max) return `One change can at most double the shards: up to ${max}`;
+  if (n < min) return `One change can at most halve the shards: down to ${min}`;
+  return null;
+}
