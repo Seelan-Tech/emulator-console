@@ -190,7 +190,7 @@ Keys are in a fixed order, with two-space indents and a trailing newline, so a c
 
 ## Examples
 
-[`examples/fixtures/`](https://github.com/Seelan-Tech/emulator-console/tree/main/examples/fixtures) holds fixtures to import and read.
+[`examples/fixtures/`](../examples/fixtures/step-functions-showcase.fixture.json) holds fixtures to import and read.
 
 - **`step-functions-showcase`** builds a state machine that uses every state of the [designer](services/step-functions.md): Pass, Wait, Succeed and Fail, a Choice, a Parallel and a Map, Retry and Catch, and actions on Lambda, DynamoDB, SQS, SNS, EventBridge and Step Functions. It creates what the machine calls (two roles, a function, a queue, a topic, a table and a child machine), starts it once and uses [assertions](#assertions) to check that the execution succeeded and the order was stored. It shows [variables](#variables) too: the queue URL, topic ARN and role ARN are kept from the steps that create them and written into the definition. Import it on the **Fixtures** page and replay it on a target, then open `showcase-orders` in the designer. Start it with `{"orderId": "o-2", "amount": 5000, "items": []}` for the large tier, or `"amount": "abc"` to see the Catch.
 
