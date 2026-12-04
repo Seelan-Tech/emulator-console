@@ -2,37 +2,36 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { JsonViewer } from "@/components/common";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-import { stateDefinition } from "../diagram";
 import { DefinitionDiagram } from "../diagram-view";
 import { ACTIONS, isActionId } from "./actions";
 import { Inspector } from "./inspector";
-import { deleteState, type EditResult, endsWorkflow, type InsertPoint, insertState, KINDS } from "./model";
-import { Palette } from "./palette";
+import {
+  deleteState,
+  type EditResult,
+  endsWorkflow,
+  type InsertPoint,
+  insertState,
+  KINDS,
+  LOGIC,
+  stateInfo,
+} from "./model";
+import { iconOf, Palette } from "./palette";
 import { RoleCheck } from "./role-check";
 import type { Diagnostic } from "./validate";
 
 const CHOICES = [
   ...KINDS.map((k) => ({ kind: k.kind, title: k.kind, hint: k.hint })),
+  ...LOGIC.map((k) => ({ kind: k.kind, title: k.kind, hint: k.hint })),
   ...ACTIONS.map((a) => ({ kind: a.id, title: `${a.service}: ${a.label}`, hint: a.hint })),
 ];
-const isKind = (k: string) => KINDS.some((x) => x.kind === k) || isActionId(k);
-
-function rootNames(definition: string): string[] {
-  try {
-    return Object.keys((JSON.parse(definition) as { States?: object }).States ?? {});
-  } catch {
-    return [];
-  }
-}
+const isKind = (k: string) => CHOICES.some((x) => x.kind === k) || isActionId(k);
 
 // The state machine as a canvas to build on: add states by dropping one on a "+" (or clicking), pick a state to change
-// its settings, delete it. Every change is a new definition text, so undo and the Code view see it at once. Only the
-// machine's own states are edited here; the states inside a Parallel or Map are read-only until those are built.
+// its settings, delete it. Every change is a new definition text, so undo and the Code view see it at once. The branches
+// of a Parallel and the flow of a Map are canvases of their own below the machine's, edited the same way.
 export function DesignView({
   definition,
   diagnostics,
@@ -53,9 +52,8 @@ export function DesignView({
   const [armed, setArmed] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [placing, setPlacing] = useState<InsertPoint | null>(null);
-  const names = rootNames(definition);
   const problems = new Set(diagnostics.flatMap((d) => (d.severity === "ERROR" && d.state ? [d.state] : [])));
-  const inRoot = !!selected && names.includes(selected);
+  const picked = selected ? stateInfo(definition, selected) : undefined;
 
   // Escape puts a picked-up state down
   useEffect(() => {
@@ -85,7 +83,6 @@ export function DesignView({
     setSelected(undefined);
   };
 
-  const nested = selected && !inRoot ? stateDefinition(definition, selected) : undefined;
   return (
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[11.5rem_minmax(0,1fr)_21rem]">
       <div className="min-w-0 lg:col-span-2 xl:col-span-1">
@@ -106,7 +103,7 @@ export function DesignView({
         />
       </div>
       <aside aria-label="State" className="min-w-0 rounded-lg border bg-card p-3 text-sm lg:self-start">
-        {inRoot ? (
+        {selected && picked ? (
           <Inspector
             text={definition}
             name={selected}
@@ -114,17 +111,6 @@ export function DesignView({
             onDelete={() => remove(selected)}
             diagnostics={diagnostics}
           />
-        ) : nested !== undefined ? (
-          <div className="grid gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate font-semibold">{selected}</h2>
-              <Badge variant="outline">{(nested as { Type?: string }).Type}</Badge>
-            </div>
-            <p className="text-muted-foreground">
-              This state is inside a Parallel or Map. Its branch is edited in the Code view for now.
-            </p>
-            <JsonViewer value={nested} />
-          </div>
         ) : (
           <p className="text-muted-foreground">
             Select a state to change it. Add one by dragging a state from the left onto a +, or click a + on a line.
@@ -145,6 +131,7 @@ export function DesignView({
           <ul className="grid max-h-[60vh] gap-2 overflow-y-auto">
             {CHOICES.map(({ kind, title, hint }) => {
               const blocked = endsWorkflow(kind) && placing?.before !== undefined;
+              const Icon = iconOf(kind);
               return (
                 <li key={kind}>
                   <Button
@@ -154,6 +141,7 @@ export function DesignView({
                     disabled={blocked}
                     onClick={() => place(placing!, kind)}
                   >
+                    <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <span>
                       <span className="block font-medium">{title}</span>
                       <span className="block text-xs font-normal text-muted-foreground">

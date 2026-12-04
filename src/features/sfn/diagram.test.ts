@@ -180,3 +180,24 @@ test("a branch is followed on its own, whatever the other branches did in betwee
   const a = pathThrough(all[1]!, runs);
   assert.ok(all[1]!.edges.every((e) => a.taken.has(e.id)));
 });
+
+test("a Task is tagged with the console service it calls, from an integration or a function ARN", () => {
+  const task = (Resource: string) => ({ Type: "Task", Resource, End: true });
+  const [d] = buildDiagrams(
+    JSON.stringify({
+      StartAt: "A",
+      States: {
+        A: { ...task("arn:aws:states:::sqs:sendMessage"), End: undefined, Next: "B" },
+        B: { ...task("arn:aws:states:::events:putEvents"), End: undefined, Next: "C" },
+        C: { ...task("arn:aws:lambda:us-east-1:0:function:f"), End: undefined, Next: "D" },
+        D: { ...task("arn:aws:states:::aws-sdk:s3:listBuckets"), End: undefined, Next: "E" },
+        E: { Type: "Pass", End: true },
+      },
+    }),
+  )!;
+  const svc = (id: string) => d!.nodes.find((n) => n.id === id)?.service;
+  assert.deepEqual(
+    [svc("A"), svc("B"), svc("C"), svc("D"), svc("E")],
+    ["sqs", "eventbridge", "lambda", undefined, undefined],
+  );
+});

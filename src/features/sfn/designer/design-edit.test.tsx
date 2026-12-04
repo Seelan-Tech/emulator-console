@@ -170,7 +170,7 @@ describe("the inspector", () => {
     expect(Object.keys(out.States)).toEqual(["B"]);
     await userEvent.click(await screen.findByRole("button", { name: /^B Wait/ }));
     await userEvent.click(screen.getByRole("button", { name: "Delete state B" }));
-    expect(toast.error).toHaveBeenCalledWith("A state machine needs at least one state");
+    expect(toast.error).toHaveBeenCalledWith("A flow needs at least one state");
     expect(Object.keys((await codeText()).States)).toEqual(["B"]);
   });
 
@@ -264,7 +264,7 @@ describe("the inspector", () => {
     expect(screen.getByRole("tab", { name: "Definition" })).toHaveAttribute("aria-selected", "true");
   });
 
-  test("a state inside a Parallel is shown but not edited, and the machine's other fields are never lost by an edit", async () => {
+  test("a state inside a Parallel is edited like any other, and the machine's other fields are never lost by an edit", async () => {
     open(
       def({
         Comment: "keep me",
@@ -273,21 +273,29 @@ describe("the inspector", () => {
         States: {
           P: {
             Type: "Parallel",
-            Branches: [{ StartAt: "X", States: { X: { Type: "Succeed" } } }],
+            Branches: [{ StartAt: "X", States: { X: { Type: "Pass", Comment: "inner", End: true } } }],
             End: true,
           },
         },
       }),
     );
-    await userEvent.click(await screen.findByRole("button", { name: /^X Succeed/ }));
-    expect(screen.getByText(/inside a Parallel or Map/)).toBeInTheDocument();
-    expect(screen.queryByLabelText("State name")).toBeNull();
-    await userEvent.click(await marker("Insert a state after P"));
-    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Pass/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^X Pass/ }));
+    const name = screen.getByLabelText("State name");
+    expect(name).toHaveValue("X");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Inner{Enter}");
+    await userEvent.click(await marker("Insert a state after Inner"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /Wait/ }));
     const out = await codeText();
     expect(out).toMatchObject({ Comment: "keep me", TimeoutSeconds: 60 });
     expect((out.States.P as { Branches: unknown[] }).Branches).toEqual([
-      { StartAt: "X", States: { X: { Type: "Succeed" } } },
+      {
+        StartAt: "Inner",
+        States: {
+          Inner: { Type: "Pass", Comment: "inner", Next: "Wait" },
+          Wait: { Type: "Wait", Seconds: 5, End: true },
+        },
+      },
     ]);
   });
 

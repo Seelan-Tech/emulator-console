@@ -3,6 +3,7 @@ import { useOp } from "@/lib/aws-client";
 
 import { type Action, fieldValue, type PickerKind, withParameter } from "./actions";
 import { CommitInput, JsonField } from "./fields";
+import { iconOf } from "./palette";
 
 type State = Record<string, unknown>;
 type Set = (patch: Record<string, unknown>) => string | void;
@@ -62,10 +63,14 @@ function PickField({
 // The form of an action: the resource it calls (picked from what exists) and the JSON it takes. The other parameters stay
 // in the Input tab; an edit here changes only its own key.
 export function ActionFields({ action, state, set }: { action: Action; state: State; set: Set }) {
+  const Icon = iconOf(action.id);
   return (
     <div className="grid gap-3">
-      <p className="text-xs text-muted-foreground">
-        {action.service}: {action.label}. {action.hint}.
+      <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Icon className="size-4 shrink-0" aria-hidden />
+        <span>
+          {action.service}: {action.label}. {action.hint}.
+        </span>
       </p>
       {action.fields.map((f) => {
         const value = fieldValue(state, f.key);
