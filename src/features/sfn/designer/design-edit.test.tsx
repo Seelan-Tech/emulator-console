@@ -24,6 +24,7 @@ vi.mock("@uiw/react-codemirror", () => ({
     return <textarea aria-label={label ?? "editor"} value={value} onChange={(e) => onChange?.(e.target.value)} />;
   },
   EditorView: { contentAttributes: { of: (a: Record<string, string>) => ({ __label: a["aria-label"] }) } },
+  ViewPlugin: { fromClass: () => ({}) },
 }));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -102,7 +103,7 @@ describe("adding a state", () => {
     const pass = await screen.findByRole("button", { name: "Pass", pressed: false });
     await userEvent.click(pass);
     expect(pass).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/Click a \+ to add a Pass state/)).toBeInTheDocument();
+    expect(screen.getByText(/Click a \+ to add Pass\./)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(pass).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(pass);

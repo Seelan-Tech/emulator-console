@@ -227,6 +227,7 @@ function Body({ existing, tags }: { existing?: Described; tags: Tag[] }) {
             onEdit={(text) => dispatch({ type: "edit", text, at: Date.now() })}
             selected={picked}
             onSelect={setPicked}
+            roleArn={draft.roleArn}
           />
         </TabsContent>
         <TabsContent value="code">

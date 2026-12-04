@@ -7,6 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Label, Select } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { ActionFields } from "./action-fields";
+import { actionOf } from "./actions";
+import { ErrorHandling } from "./error-handling";
 import { CommitInput, JsonField } from "./fields";
 import {
   type EditResult,
@@ -115,6 +118,7 @@ export function Inspector({
           {!jsonata && <TabsTrigger value="configuration">Configuration</TabsTrigger>}
           {!jsonata && <TabsTrigger value="input">Input</TabsTrigger>}
           {!jsonata && <TabsTrigger value="output">Output</TabsTrigger>}
+          {!jsonata && supports(RETRYING, kind) && <TabsTrigger value="errors">Error handling</TabsTrigger>}
           <TabsTrigger value="definition">Definition</TabsTrigger>
         </TabsList>
 
@@ -149,7 +153,8 @@ export function Inspector({
               />
             </>
           )}
-          {(kind === "Task" || kind === "Choice" || kind === "Parallel" || kind === "Map") && (
+          {kind === "Task" && <TaskFields state={state} set={set} />}
+          {(kind === "Choice" || kind === "Parallel" || kind === "Map") && (
             <p className="text-sm text-muted-foreground">
               The settings of a {kind} state are in the Definition tab for now.
             </p>
@@ -201,6 +206,10 @@ export function Inspector({
           {!supports(PATH_FIELDS.OutputPath, kind) && none("output settings")}
         </TabsContent>
 
+        <TabsContent value="errors">
+          <ErrorHandling state={state} others={others} save={set} />
+        </TabsContent>
+
         <TabsContent value="definition" className="grid gap-2">
           <p className="text-xs text-muted-foreground">
             This state as JSON. Anything the other tabs do not cover can be set here.
@@ -216,6 +225,43 @@ export function Inspector({
         </TabsContent>
       </Tabs>
     </section>
+  );
+}
+
+// The states that can Retry and Catch.
+const RETRYING = ["Task", "Parallel", "Map"];
+
+// A Task: the action it is (the service it calls, with its resource picked), or any other Resource as text; and a timeout.
+function TaskFields({ state, set }: { state: State; set: (patch: Record<string, unknown>) => string | void }) {
+  const action = actionOf(state);
+  return (
+    <>
+      {action ? (
+        <ActionFields action={action} state={state} set={set} />
+      ) : (
+        <CommitInput
+          id="insp-resource"
+          label="Resource"
+          mono
+          value={typeof state.Resource === "string" ? state.Resource : ""}
+          hint="What the task calls: a function ARN or a service integration such as arn:aws:states:::sqs:sendMessage."
+          onCommit={(v) => (v.trim() ? set({ Resource: v.trim() }) : "A task needs a Resource")}
+        />
+      )}
+      <CommitInput
+        id="insp-timeout"
+        label="Timeout (seconds)"
+        value={typeof state.TimeoutSeconds === "number" ? String(state.TimeoutSeconds) : ""}
+        hint="Fail the task if it takes longer. Empty is no limit."
+        onCommit={(v) => {
+          const t = v.trim();
+          if (!t) return set({ TimeoutSeconds: undefined });
+          return /^[1-9]\d*$/.test(t)
+            ? set({ TimeoutSeconds: Number(t) })
+            : "Timeout is a whole number of seconds, 1 or more";
+        }}
+      />
+    </>
   );
 }
 
