@@ -524,3 +524,22 @@ test("a function named with a version or alias, or by ARN, is the function", () 
   );
   assert.deepEqual(new Set(g.edges.map((e) => e.to)), new Set([F("worker")]));
 });
+
+test("a top-to-bottom layout puts each step below the last and centres a single one over its branches", () => {
+  const nodes = ["a", "b", "c", "d"].map((id) => ({ id, label: id }));
+  const edge = (from: string, to: string) => ({ id: `${from}${to}`, from, to });
+  const edges = [edge("a", "b"), edge("a", "c"), edge("b", "d"), edge("c", "d")];
+  const l = layout({ nodes, edges }, "down");
+  const at = (id: string) => l.nodes.find((n) => n.id === id)!;
+  assert.ok(at("a").y < at("b").y && at("b").y === at("c").y && at("c").y < at("d").y);
+  assert.equal(at("a").x, (at("b").x + at("c").x) / 2);
+});
+
+test("a line back up in a top-to-bottom layout goes round the side, with room for it", () => {
+  const nodes = ["a", "b", "c"].map((id) => ({ id, label: id }));
+  const edge = (from: string, to: string) => ({ id: `${from}${to}`, from, to });
+  const l = layout({ nodes, edges: [edge("a", "b"), edge("b", "c"), edge("c", "b")] }, "down");
+  const c = l.nodes.find((n) => n.id === "c")!;
+  assert.ok(l.edges.find((e) => e.id === "cb")!.mid.x > c.x + NODE_W);
+  assert.ok(l.width > c.x + NODE_W);
+});

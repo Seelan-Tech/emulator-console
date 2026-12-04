@@ -16,6 +16,7 @@ vi.mock("@uiw/react-codemirror", () => ({
     <textarea aria-label="editor" value={value} onChange={(e) => onChange?.(e.target.value)} {...p} />
   ),
   EditorView: { contentAttributes: { of: () => [] } },
+  ViewPlugin: { fromClass: () => ({}) },
 }));
 afterEach(() => vi.unstubAllGlobals());
 
