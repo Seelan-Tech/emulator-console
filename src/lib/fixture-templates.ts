@@ -109,6 +109,46 @@ export const ASSERTION_TEMPLATES: AssertionTemplate[] = [
     }),
   },
   {
+    id: "stream-active",
+    label: "A Kinesis stream is active",
+    fields: [{ key: "stream", label: "Stream name", placeholder: "orders" }],
+    build: (v) => ({
+      service: "kinesis",
+      operation: "DescribeStreamSummary",
+      input: { StreamName: v.stream },
+      expect: [{ path: "StreamDescriptionSummary.StreamStatus", equals: "ACTIVE" }],
+      retries: 10,
+      retryDelayMs: 1000,
+    }),
+  },
+  {
+    id: "stream-shards",
+    label: "A Kinesis stream has N open shards",
+    fields: [{ key: "stream", label: "Stream name", placeholder: "orders" }, COUNT],
+    build: (v) => ({
+      service: "kinesis",
+      operation: "DescribeStreamSummary",
+      input: { StreamName: v.stream },
+      // a change of shard count takes a few seconds to show
+      expect: [{ path: "StreamDescriptionSummary.OpenShardCount", equals: count(v.count!) }],
+      retries: 10,
+      retryDelayMs: 1000,
+    }),
+  },
+  {
+    id: "stream-consumers",
+    label: "A Kinesis stream has N consumers",
+    fields: [{ key: "streamArn", label: "Stream ARN", placeholder: "arn:aws:kinesis:… or {{streamArn}}" }, COUNT],
+    build: (v) => ({
+      service: "kinesis",
+      operation: "ListStreamConsumers",
+      input: { StreamARN: v.streamArn },
+      expect: [{ path: "Consumers", length: count(v.count!) }],
+      retries: 5,
+      retryDelayMs: 1000,
+    }),
+  },
+  {
     id: "secret-exists",
     label: "A secret exists",
     fields: [{ key: "secret", label: "Secret name or ARN", placeholder: "app/db-password" }],

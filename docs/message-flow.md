@@ -34,6 +34,6 @@ Since 0.5.0. Resources that are connected to each other, directly or through a s
 
 ## What it reads
 
-Topics and their subscriptions, queues (their attributes, redrive policy and policy), functions, event source mappings, and event buses with their rules and targets, of the region chosen in the header, one call at a time (the emulator drops connections under parallel bursts). A service that does not answer is named in a warning, and the rest is still drawn. **Refresh** reads again; the page does not poll.
+Topics and their subscriptions, queues (their attributes, redrive policy and policy), functions, Kinesis streams, event source mappings, and event buses with their rules and targets, of the region chosen in the header, one call at a time (the emulator drops connections under parallel bursts). A service that does not answer is named in a warning, and the rest is still drawn. **Refresh** reads again; the page does not poll.
 
-It does not follow Step Functions, Kinesis streams as sources, EventBridge archives or API destinations, or anything a function does when it runs, and it does not look at message filtering, FIFO deduplication or whether an event pattern matches anything.
+A Kinesis stream is a box with a line to each function that reads it (a mapping that reads through a consumer is drawn from the stream, and says which consumer). A stream no function reads is listed under **Not connected**. The page does not follow EventBridge archives or API destinations, or anything a function does when it runs, and it does not look at message filtering, FIFO deduplication or whether an event pattern matches anything.

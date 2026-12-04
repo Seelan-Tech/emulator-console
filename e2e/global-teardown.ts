@@ -43,7 +43,15 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       leaks.push(`sqs queue ${url}`);
       await call("sqs", "DeleteQueue", { QueueUrl: url });
     }
-    for (const n of mine((await call<{ StreamNames?: string[] }>("kinesis", "ListStreams"))?.StreamNames)) {
+    const streams = await call<{ StreamSummaries?: { StreamName?: string; StreamStatus?: string }[] }>(
+      "kinesis",
+      "ListStreams",
+    );
+    // a stream that is already being deleted is not a leak: the emulator finishes it on its own
+    const alive = (streams?.StreamSummaries ?? [])
+      .filter((x) => x.StreamStatus !== "DELETING")
+      .map((x) => x.StreamName);
+    for (const n of mine(alive)) {
       leaks.push(`kinesis stream ${n}`);
       await call("kinesis", "DeleteStream", { StreamName: n, EnforceConsumerDeletion: true });
     }

@@ -24,6 +24,8 @@ const sample: Record<string, string> = {
   secret: "s",
   machineArn: "arn:aws:states:us-east-1:1:stateMachine:m",
   status: "SUCCEEDED",
+  stream: "orders",
+  streamArn: "arn:aws:kinesis:us-east-1:1:stream/orders",
 };
 
 test("every template builds a step that the schema accepts and Check finds no problem with", async () => {
@@ -86,4 +88,19 @@ test("the execution template reads the latest execution and checks its status, a
   const bad = assertionStep("execution-status", { machineArn: "arn", status: "DONE" });
   assert.ok("error" in bad);
   assert.match(bad.error, /Status is one of/);
+});
+
+test("the Kinesis templates read the stream's summary or consumers and wait for them", () => {
+  const active = assertionStep("stream-active", { stream: "orders" });
+  assert.ok("step" in active);
+  assert.deepEqual(active.step.input, { StreamName: "orders" });
+  assert.deepEqual(active.step.expect, [{ path: "StreamDescriptionSummary.StreamStatus", equals: "ACTIVE" }]);
+  const shards = assertionStep("stream-shards", { stream: "orders", count: "4" });
+  assert.ok("step" in shards);
+  assert.deepEqual(shards.step.expect, [{ path: "StreamDescriptionSummary.OpenShardCount", equals: 4 }]);
+  const consumers = assertionStep("stream-consumers", { streamArn: "{{streamArn}}", count: "1" });
+  assert.ok("step" in consumers);
+  assert.deepEqual(consumers.step.input, { StreamARN: "{{streamArn}}" });
+  assert.deepEqual(consumers.step.expect, [{ path: "Consumers", length: 1 }]);
+  assert.deepEqual(assertionStep("stream-active", { stream: "" }), { error: "Stream name is required" });
 });

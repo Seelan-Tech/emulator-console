@@ -67,7 +67,7 @@ test("a Kinesis stream's tabs are accessible, with records on screen", async ({ 
       await page.goto(`${target.base}/kinesis/${name}`);
       await page.getByRole("button", { name: "Read", exact: true }).click();
       await expect(page.getByTestId("record")).toHaveCount(1);
-      for (const tab of [/^Records/, /^Shards/, /^Settings/]) {
+      for (const tab of [/^Records/, /^Shards/, /^Consumers/, /^Settings/]) {
         await page.getByRole("tab", { name: tab }).click();
         found.push(...(await violations(page)).map((v) => `[${theme}] ${String(tab)}: ${v}`));
       }

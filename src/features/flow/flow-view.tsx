@@ -10,6 +10,7 @@ import {
   Globe,
   Inbox,
   RotateCw,
+  Waves,
   Workflow,
 } from "lucide-react";
 import Link from "next/link";
@@ -44,6 +45,7 @@ const ICON: Record<NodeKind, typeof Bell> = {
   function: FunctionSquare,
   bus: CalendarClock,
   machine: Workflow,
+  stream: Waves,
   other: Globe,
 };
 const KIND: Record<NodeKind, string> = {
@@ -52,6 +54,7 @@ const KIND: Record<NodeKind, string> = {
   function: "Lambda function",
   bus: "Event bus",
   machine: "State machine",
+  stream: "Kinesis stream",
   other: "Outside",
 };
 

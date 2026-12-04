@@ -117,6 +117,30 @@ export async function loadFlow(
     }),
   );
 
+  const streams = await soft("Kinesis", [] as NonNullable<Parts["streams"]>, async () => {
+    const listed = await all<{ StreamName?: string; StreamARN?: string; StreamModeDetails?: { StreamMode?: string } }>(
+      async (NextToken) => {
+        const r = await callOp<{
+          StreamSummaries?: { StreamName?: string; StreamARN?: string; StreamModeDetails?: { StreamMode?: string } }[];
+          HasMoreStreams?: boolean;
+          NextToken?: string;
+        }>(tid, "kinesis", "ListStreams", NextToken ? { NextToken } : {}, region);
+        return { items: r.StreamSummaries ?? [], next: r.HasMoreStreams ? r.NextToken : undefined };
+      },
+    );
+    return listed.flatMap((k) =>
+      k.StreamName && k.StreamARN
+        ? [
+            {
+              name: k.StreamName,
+              arn: k.StreamARN,
+              mode: k.StreamModeDetails?.StreamMode === "ON_DEMAND" ? "on-demand" : "provisioned",
+            },
+          ]
+        : [],
+    );
+  });
+
   const topics = await soft("SNS", [] as Parts["topics"], async () => {
     const Topics = await all<{ TopicArn: string }>(async (NextToken) => {
       const r = await callOp<{ Topics?: { TopicArn: string }[]; NextToken?: string }>(
@@ -293,6 +317,7 @@ export async function loadFlow(
         ...(deadLetterTargetArn ? { deadLetterTargetArn } : {}),
       })),
       functions,
+      streams,
       mappings,
       rules,
       machines,
