@@ -43,6 +43,10 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       leaks.push(`sqs queue ${url}`);
       await call("sqs", "DeleteQueue", { QueueUrl: url });
     }
+    for (const n of mine((await call<{ StreamNames?: string[] }>("kinesis", "ListStreams"))?.StreamNames)) {
+      leaks.push(`kinesis stream ${n}`);
+      await call("kinesis", "DeleteStream", { StreamName: n, EnforceConsumerDeletion: true });
+    }
     for (const f of mine(
       (await call<{ Functions?: { FunctionName?: string }[] }>("lambda", "ListFunctions"))?.Functions?.map(
         (x) => x.FunctionName,

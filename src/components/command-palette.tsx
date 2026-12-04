@@ -23,6 +23,7 @@ import {
   type Recent,
   recentItems,
   secretItems,
+  streamItems,
   tableItems,
   targetItems,
   topicItems,
@@ -106,6 +107,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     () => swallow(callOp<{ QueueUrls?: string[] }>(tid!, "sqs", "ListQueues", {}, region)),
     !!tid,
   );
+  const streams = useScoped(
+    "streams",
+    () => swallow(callOp<{ StreamNames?: string[] }>(tid!, "kinesis", "ListStreams", {}, region)),
+    !!tid,
+  );
   const fns = useScoped(
     "functions",
     () => swallow(callOp<{ Functions?: { FunctionName?: string }[] }>(tid!, "lambda", "ListFunctions", {}, region)),
@@ -140,6 +146,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             ...bucketItems(tid, names(buckets.data?.Buckets?.map((b) => b.Name))),
             ...tableItems(tid, names(tables.data?.TableNames)),
             ...queueItems(tid, names(queues.data?.QueueUrls)),
+            ...streamItems(tid, names(streams.data?.StreamNames)),
             ...functionItems(tid, names(fns.data?.Functions?.map((f) => f.FunctionName))),
             ...topicItems(tid, names(topics.data?.Topics?.map((t) => t.TopicArn))),
             ...secretItems(tid, names(secrets.data?.SecretList?.map((s) => s.Name))),
@@ -156,6 +163,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     buckets.data,
     tables.data,
     queues.data,
+    streams.data,
     fns.data,
     topics.data,
     secrets.data,
@@ -201,7 +209,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     open &&
     !!tid &&
     query.trim().length > 0 &&
-    [buckets, tables, queues, fns, topics, secrets].some((q) => q.isLoading);
+    [buckets, tables, queues, streams, fns, topics, secrets].some((q) => q.isLoading);
   let lastGroup = "";
 
   return (

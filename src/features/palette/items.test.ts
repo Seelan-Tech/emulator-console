@@ -12,6 +12,7 @@ import {
   rank,
   recentItems,
   secretItems,
+  streamItems,
   targetItems,
 } from "./items";
 
@@ -100,6 +101,12 @@ test("in the empty state a recent item isn't listed a second time under Go to", 
     ).length,
     1,
   );
+});
+
+test("a Kinesis stream opens its page", () => {
+  const [item] = streamItems(T, ["orders.v1"]);
+  assert.equal(item!.href, `/t/${T}/kinesis/orders.v1`);
+  assert.equal(item!.hint, "Kinesis stream");
 });
 
 test("ids are unique across what the palette builds", () => {
