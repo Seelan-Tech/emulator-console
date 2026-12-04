@@ -19,6 +19,7 @@ test("main screens have no serious accessibility violations", async ({ page, tar
     ["S3", `${target.base}/s3`],
     ["DynamoDB", `${target.base}/dynamodb`],
     ["SQS", `${target.base}/sqs`],
+    ["Kinesis", `${target.base}/kinesis`],
     ["Lambda", `${target.base}/lambda`],
     ["SNS", `${target.base}/sns`],
     ["message flow", `${target.base}/flow`],

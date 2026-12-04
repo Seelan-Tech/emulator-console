@@ -139,6 +139,8 @@ export const queueItems = (tid: string, urls: string[]) =>
     const n = u.split("/").pop()!;
     return resource(tid, "SQS queue", n, `sqs/${encodeURIComponent(n)}`);
   });
+export const streamItems = (tid: string, names: string[]) =>
+  names.map((n) => resource(tid, "Kinesis stream", n, `kinesis/${encodeURIComponent(n)}`));
 export const functionItems = (tid: string, names: string[]) =>
   names.map((n) => resource(tid, "Lambda function", n, `lambda/${encodeURIComponent(n)}`));
 export const topicItems = (tid: string, arns: string[]) =>
