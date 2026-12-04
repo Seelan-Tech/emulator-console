@@ -3,9 +3,10 @@
 export const MIN_RETENTION = 24;
 export const MAX_RETENTION = 8760;
 
-// A stream is usable only when ACTIVE: while it is created or changed (resharding, encryption, mode) the emulator
-// refuses further changes with ResourceInUseException, so the screens wait for it instead of failing.
-export const isBusy = (status: string | undefined) => status === "CREATING" || status === "UPDATING" || !status;
+// A stream is usable only when ACTIVE: while it is created, changed (resharding, encryption, mode) or deleted the
+// emulator refuses further changes with ResourceInUseException, so the screens wait for it instead of failing.
+export const isBusy = (status: string | undefined) =>
+  status === "CREATING" || status === "UPDATING" || status === "DELETING" || !status;
 
 export function validateStreamName(name: string): string | null {
   if (!name) return "Enter a name";

@@ -165,6 +165,7 @@ export function KinesisStreams() {
                     size="icon-sm"
                     variant="ghost"
                     aria-label={`Delete stream ${s.StreamName}`}
+                    disabled={s.StreamStatus === "DELETING"}
                     onClick={() => setDeleting(s)}
                   >
                     <Trash2 className="text-destructive" />

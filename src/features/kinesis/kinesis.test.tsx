@@ -83,6 +83,17 @@ describe("KinesisStreams", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  test("a stream that is being deleted says so and cannot be deleted again", async () => {
+    mockFetch([
+      ["/kinesis/ListStreams", opOk({ StreamNames: ["orders"] })],
+      ["/kinesis/DescribeStreamSummary", opOk({ StreamDescriptionSummary: summary({ StreamStatus: "DELETING" }) })],
+    ]);
+    renderApp(<KinesisStreams />);
+    const row = (await screen.findByRole("link", { name: "orders" })).closest("tr")!;
+    expect(within(row).getByText("deleting")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete stream orders" })).toBeDisabled();
+  });
+
   test("any other error reading a stream is shown", async () => {
     mockFetch([
       ["/kinesis/ListStreams", opOk({ StreamNames: ["orders"] })],

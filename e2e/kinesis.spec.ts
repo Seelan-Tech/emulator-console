@@ -69,7 +69,13 @@ test("Kinesis: create a stream, change its settings, delete it with a typed conf
     await page.getByRole("button", { name: `Delete stream ${name}` }).click();
     await page.getByLabel("Confirmation").fill(name);
     await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+    // The emulator may keep a deleted stream as "deleting" for a while (longer on a busy CI machine): what is under
+    // test is that the delete was accepted, so the stream is gone or says it is being deleted.
+    await expect(async () => {
+      const gone = (await page.getByRole("link", { name, exact: true }).count()) === 0;
+      const deleting = (await row.getByText("deleting").count()) > 0;
+      expect(gone || deleting).toBe(true);
+    }).toPass({ timeout: 30_000 });
   }
 });
 

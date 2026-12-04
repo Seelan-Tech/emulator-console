@@ -42,9 +42,9 @@ test("retention is a whole number of hours from 24 to 8760, and raising and lowe
   assert.equal(retentionLabel(150), "6 days 6 h");
 });
 
-test("a stream is busy until it is ACTIVE, and while its status is not known", () => {
+test("a stream is busy until it is ACTIVE (also while it is being deleted), and while its status is not known", () => {
   assert.equal(isBusy("ACTIVE"), false);
-  for (const s of ["CREATING", "UPDATING", undefined]) assert.equal(isBusy(s), true, String(s));
+  for (const s of ["CREATING", "UPDATING", "DELETING", undefined]) assert.equal(isBusy(s), true, String(s));
 });
 
 test("metric changes enable what is new and disable what is dropped, and ALL means every metric", () => {
