@@ -9,12 +9,18 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 import { stateDefinition } from "../diagram";
 import { DefinitionDiagram } from "../diagram-view";
+import { ACTIONS, isActionId } from "./actions";
 import { Inspector } from "./inspector";
-import { deleteState, type EditResult, endsWorkflow, type InsertPoint, insertState, type Kind, KINDS } from "./model";
+import { deleteState, type EditResult, endsWorkflow, type InsertPoint, insertState, KINDS } from "./model";
 import { Palette } from "./palette";
+import { RoleCheck } from "./role-check";
 import type { Diagnostic } from "./validate";
 
-const isKind = (k: string): k is Kind => KINDS.some((x) => x.kind === k);
+const CHOICES = [
+  ...KINDS.map((k) => ({ kind: k.kind, title: k.kind, hint: k.hint })),
+  ...ACTIONS.map((a) => ({ kind: a.id, title: `${a.service}: ${a.label}`, hint: a.hint })),
+];
+const isKind = (k: string) => KINDS.some((x) => x.kind === k) || isActionId(k);
 
 function rootNames(definition: string): string[] {
   try {
@@ -33,7 +39,10 @@ export function DesignView({
   onEdit,
   selected,
   onSelect: setSelected,
+  roleArn = "",
 }: {
+  /** The role the machine runs as: checked for what its actions call. */
+  roleArn?: string;
   definition: string;
   diagnostics: Diagnostic[];
   onEdit: (text: string) => void;
@@ -41,7 +50,7 @@ export function DesignView({
   selected: string | undefined;
   onSelect: (name: string | undefined) => void;
 }) {
-  const [armed, setArmed] = useState<Kind | null>(null);
+  const [armed, setArmed] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [placing, setPlacing] = useState<InsertPoint | null>(null);
   const names = rootNames(definition);
@@ -62,7 +71,7 @@ export function DesignView({
     onEdit(r.text);
     if (r.name) setSelected(r.name);
   };
-  const place = (at: InsertPoint, kind: Kind) => {
+  const place = (at: InsertPoint, kind: string) => {
     const err = apply(insertState(definition, at, kind));
     if (err) toast.error(err);
     setArmed(null);
@@ -78,11 +87,12 @@ export function DesignView({
 
   const nested = selected && !inRoot ? stateDefinition(definition, selected) : undefined;
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[10rem_minmax(0,1fr)_21rem]">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] xl:grid-cols-[11.5rem_minmax(0,1fr)_21rem]">
       <div className="min-w-0 lg:col-span-2 xl:col-span-1">
         <Palette armed={armed} onArm={setArmed} onDrag={setDragging} />
       </div>
-      <div className="min-w-0">
+      <div className="grid min-w-0 content-start gap-3">
+        <RoleCheck definition={definition} roleArn={roleArn} />
         <DefinitionDiagram
           definition={definition}
           selected={selected}
@@ -132,8 +142,8 @@ export function DesignView({
                 : "It goes on this line, between the two states."}
             </DialogDescription>
           </DialogHeader>
-          <ul className="grid gap-2">
-            {KINDS.map(({ kind, hint }) => {
+          <ul className="grid max-h-[60vh] gap-2 overflow-y-auto">
+            {CHOICES.map(({ kind, title, hint }) => {
               const blocked = endsWorkflow(kind) && placing?.before !== undefined;
               return (
                 <li key={kind}>
@@ -145,9 +155,9 @@ export function DesignView({
                     onClick={() => place(placing!, kind)}
                   >
                     <span>
-                      <span className="block font-medium">{kind}</span>
+                      <span className="block font-medium">{title}</span>
                       <span className="block text-xs font-normal text-muted-foreground">
-                        {blocked ? `${kind} ends the workflow: add it after the last state` : hint}
+                        {blocked ? `${title} ends the workflow: add it after the last state` : hint}
                       </span>
                     </span>
                   </Button>

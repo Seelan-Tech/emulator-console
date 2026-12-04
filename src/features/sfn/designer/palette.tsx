@@ -1,59 +1,78 @@
 "use client";
-import { ArrowRight, CircleCheck, CircleX, Clock, type LucideIcon } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleX, Clock, Cog, type LucideIcon } from "lucide-react";
 
-import { type Kind, KINDS } from "./model";
+import { ACTIONS } from "./actions";
+import { KINDS } from "./model";
 
-const ICON: Record<Kind, LucideIcon> = { Pass: ArrowRight, Wait: Clock, Succeed: CircleCheck, Fail: CircleX };
+const ICON: Record<string, LucideIcon> = { Pass: ArrowRight, Wait: Clock, Succeed: CircleCheck, Fail: CircleX };
 
-// The kinds of state to add. Drag one onto a "+" on the canvas, or click one to pick it up and then click a "+".
+type Tile = { id: string; label: string; sub?: string; hint: string; icon: LucideIcon };
+const FLOW: Tile[] = KINDS.map((k) => ({ id: k.kind, label: k.kind, hint: k.hint, icon: ICON[k.kind]! }));
+const ACTION_TILES: Tile[] = ACTIONS.map((a) => ({
+  id: a.id,
+  label: a.label,
+  sub: a.service,
+  hint: a.hint,
+  icon: Cog,
+}));
+
+// The states to add: flow states, and actions (a Task that calls a service). Drag one onto the canvas, or click one to
+// pick it up and then click a "+". `armed` is the id of the picked-up one.
 export function Palette({
   armed,
   onArm,
   onDrag,
 }: {
-  armed: Kind | null;
-  onArm: (kind: Kind | null) => void;
+  armed: string | null;
+  onArm: (id: string | null) => void;
   /** A state is being dragged (true) or was let go (false): the "+" markers light up meanwhile. */
   onDrag: (dragging: boolean) => void;
 }) {
+  const name = [...FLOW, ...ACTION_TILES].find((t) => t.id === armed)?.label;
+  const group = (title: string, tiles: Tile[]) => (
+    <section aria-label={title} className="grid content-start gap-2">
+      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-1">
+        {tiles.map(({ id, label, sub, hint, icon: Icon }) => (
+          <li key={id}>
+            <button
+              type="button"
+              draggable
+              aria-pressed={armed === id}
+              title={hint}
+              className={`flex w-full cursor-grab items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-left hover:bg-accent active:cursor-grabbing ${
+                armed === id ? "border-primary bg-accent" : ""
+              }`}
+              onClick={() => onArm(armed === id ? null : id)}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("application/x-designer-kind", id);
+                e.dataTransfer.setData("text/plain", id);
+                e.dataTransfer.effectAllowed = "copy";
+                onDrag(true);
+              }}
+              onDragEnd={() => onDrag(false)}
+            >
+              <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0">
+                <span className="block leading-tight">{label}</span>
+                {sub && <span className="block truncate text-[11px] text-muted-foreground">{sub}</span>}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
   return (
     <aside
       aria-label="Add a state"
-      className="grid content-start gap-2 rounded-lg border bg-card p-3 text-sm xl:self-start"
+      className="grid content-start gap-4 rounded-lg border bg-card p-3 text-sm xl:self-start"
     >
-      <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Flow</h2>
-      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-1">
-        {KINDS.map(({ kind, hint }) => {
-          const Icon = ICON[kind];
-          return (
-            <li key={kind}>
-              <button
-                type="button"
-                draggable
-                aria-pressed={armed === kind}
-                title={hint}
-                className={`flex w-full cursor-grab items-center gap-2 rounded-md border bg-background px-2.5 py-2 text-left hover:bg-accent active:cursor-grabbing ${
-                  armed === kind ? "border-primary bg-accent" : ""
-                }`}
-                onClick={() => onArm(armed === kind ? null : kind)}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData("application/x-designer-kind", kind);
-                  e.dataTransfer.setData("text/plain", kind);
-                  e.dataTransfer.effectAllowed = "copy";
-                  onDrag(true);
-                }}
-                onDragEnd={() => onDrag(false)}
-              >
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                {kind}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {group("Flow", FLOW)}
+      {group("Actions", ACTION_TILES)}
       <p className="text-xs text-muted-foreground" role="status">
         {armed
-          ? `Click a + to add a ${armed} state. Escape puts it down.`
+          ? `Click a + to add ${name}. Escape puts it down.`
           : "Drag a state onto the canvas, or click one and then a +."}
       </p>
     </aside>

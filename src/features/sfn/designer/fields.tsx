@@ -15,6 +15,7 @@ export function CommitInput({
   placeholder,
   hint,
   mono = false,
+  options,
 }: {
   id: string;
   label: string;
@@ -23,6 +24,8 @@ export function CommitInput({
   placeholder?: string;
   hint?: string;
   mono?: boolean;
+  /** Suggestions to pick from (the value can still be anything). */
+  options?: string[];
 }) {
   const [text, setText] = useState(value);
   const [error, setError] = useState<string | undefined>();
@@ -43,6 +46,7 @@ export function CommitInput({
         value={text}
         className={mono ? "font-mono text-xs" : undefined}
         placeholder={placeholder}
+        list={options?.length ? `${id}-options` : undefined}
         aria-invalid={!!error}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         onChange={(e) => setText(e.target.value)}
@@ -54,6 +58,13 @@ export function CommitInput({
           }
         }}
       />
+      {options?.length ? (
+        <datalist id={`${id}-options`}>
+          {options.map((o) => (
+            <option key={o} value={o} />
+          ))}
+        </datalist>
+      ) : null}
       {error ? (
         <p id={`${id}-error`} className="text-xs text-destructive" role="alert">
           {error}
@@ -100,7 +111,7 @@ export function JsonField({
   return (
     <div className="grid gap-1">
       <Label>{label}</Label>
-      <CodeEditor value={text} onChange={setText} height={height} label={label} beautify={false} />
+      <CodeEditor value={text} onChange={setText} height={height} label={label} beautify={false} wrap />
       {error && (
         <p className="text-xs text-destructive" role="alert">
           {error}

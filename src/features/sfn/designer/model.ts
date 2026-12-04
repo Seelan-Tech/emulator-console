@@ -2,6 +2,7 @@
 // change where it goes next, set its fields. Pure (no React, no calls). Only the root diagram is edited here, and only
 // what an edit names is touched: every other field, in every state, comes out as it went in (the text is re-indented).
 import { START_ID } from "../diagram";
+import { actionById, newTask } from "./actions";
 
 export type Kind = "Pass" | "Wait" | "Succeed" | "Fail";
 export const KINDS: { kind: Kind; hint: string }[] = [
@@ -11,7 +12,7 @@ export const KINDS: { kind: Kind; hint: string }[] = [
   { kind: "Fail", hint: "Ends the workflow with an error" },
 ];
 // Succeed and Fail end the workflow: they only make sense at its end.
-export const endsWorkflow = (k: Kind) => k === "Succeed" || k === "Fail";
+export const endsWorkflow = (k: string) => k === "Succeed" || k === "Fail";
 
 // Where a new state goes: after a state (or after Start), and before the state that line leads to. Without `before` it
 // goes after a state that ends the workflow.
@@ -60,14 +61,19 @@ function withKey(states: Record<string, State>, afterKey: string | null, key: st
   return out;
 }
 
-const fresh = (kind: Kind): State => (kind === "Wait" ? { Type: "Wait", Seconds: 5 } : { Type: kind });
+// A new state: one of the flow kinds, or the id of an action (a Task that calls a service).
+const fresh = (kind: string): State => {
+  const action = actionById(kind);
+  if (action) return newTask(action);
+  return kind === "Wait" ? { Type: "Wait", Seconds: 5 } : { Type: kind };
+};
 
-export function insertState(text: string, at: InsertPoint, kind: Kind): EditResult {
+export function insertState(text: string, at: InsertPoint, kind: Kind | (string & {})): EditResult {
   const problem = bad(text);
   if (problem) return { error: problem };
   const def = parse(text)!;
   const states = def.States!;
-  const name = uniqueName(states, kind);
+  const name = uniqueName(states, actionById(kind)?.label ?? kind);
   const state = fresh(kind);
   let after: string | null;
   if (at.after === START_ID) {
