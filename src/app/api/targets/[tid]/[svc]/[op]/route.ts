@@ -16,15 +16,20 @@ async function load(tid: string, svc: string) {
 }
 
 // Generic operation runner: any SDK command by name, SDK-shaped JSON in, {ok, ms, output|error} out.
-// Binary inputs can be sent as {"$base64": "..."}.
+// Binary inputs can be sent as {"$base64": "..."}; `?bytes=base64` returns byte arrays the same way.
 export const POST = route<P>(async (req, { tid, svc, op }) => {
   const { ctx, service } = await load(tid, svc);
   if (!/^[A-Za-z0-9]{1,100}$/.test(op)) throw new HttpError(400, "invalid operation name");
   const text = await req.text();
   const input = text ? reviveBase64(JSON.parse(text) as unknown) : {};
-  const region = new URL(req.url).searchParams.get("region") ?? undefined;
+  const q = new URL(req.url).searchParams;
+  const region = q.get("region") ?? undefined;
   const r = await execute(ctx, service, op, input, region);
-  return sdkJson(r.ok ? { ok: true, ms: r.ms, output: r.output } : { ok: false, ms: r.ms, error: r.error });
+  return sdkJson(
+    r.ok ? { ok: true, ms: r.ms, output: r.output } : { ok: false, ms: r.ms, error: r.error },
+    200,
+    q.get("bytes") === "base64" ? { binary: "base64" } : {},
+  );
 });
 
 // S3 binary download: GET .../s3/_download?bucket=&key=[&inline=1]

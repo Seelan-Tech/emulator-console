@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { callInfo, mockFetch, opOk, renderApp } from "../../../tests/support/render";
+import { callInfo, mockFetch, opFail, opOk, renderApp } from "../../../tests/support/render";
+import { ShardsView } from "./shards-view";
 import { KinesisStreamView } from "./stream-view";
 import { KinesisStreams } from "./streams";
 
@@ -113,6 +114,7 @@ describe("KinesisStreamView", () => {
     mockFetch([
       ["/kinesis/DescribeStreamSummary", opOk({ StreamDescriptionSummary: s })],
       ["/kinesis/ListTagsForStream", opOk({ Tags: tags })],
+      ["/kinesis/ListShards", opOk({ Shards: [] })],
       ["/kms/ListAliases", opOk({ Aliases: [{ AliasName: "alias/orders-key" }] })],
       ["/kinesis/IncreaseStreamRetentionPeriod", opOk({})],
       ["/kinesis/DecreaseStreamRetentionPeriod", opOk({})],
@@ -121,6 +123,7 @@ describe("KinesisStreamView", () => {
       ["/kinesis/StartStreamEncryption", opOk({})],
       ["/kinesis/AddTagsToStream", opOk({})],
     ]);
+  const openSettings = async () => userEvent.click(await screen.findByRole("tab", { name: "Settings" }));
   const bodyOf = (fetch: ReturnType<typeof routes>, op: string) => {
     const i = fetch.mock.calls.findIndex((_, n) => callInfo(fetch, n).url.includes(`/kinesis/${op}`));
     return callInfo(fetch, i).body;
@@ -137,6 +140,7 @@ describe("KinesisStreamView", () => {
   test("raising retention calls the increase operation, and a value out of range cannot be saved", async () => {
     const fetch = routes();
     renderApp(<KinesisStreamView stream="orders" />);
+    await openSettings();
     const input = await screen.findByLabelText("Hours");
     await userEvent.clear(input);
     await userEvent.type(input, "12");
@@ -153,6 +157,7 @@ describe("KinesisStreamView", () => {
   test("lowering retention calls the decrease operation", async () => {
     const fetch = routes(summary({ RetentionPeriodHours: 168 }));
     renderApp(<KinesisStreamView stream="orders" />);
+    await openSettings();
     const input = await screen.findByLabelText("Hours");
     await userEvent.clear(input);
     await userEvent.type(input, "48");
@@ -163,6 +168,7 @@ describe("KinesisStreamView", () => {
   test("metrics are turned on and off by the difference from what the stream has", async () => {
     const fetch = routes(summary({ EnhancedMonitoring: [{ ShardLevelMetrics: ["IncomingBytes"] }] }));
     renderApp(<KinesisStreamView stream="orders" />);
+    await openSettings();
     const on = await screen.findByRole("checkbox", { name: "IncomingBytes" });
     expect(on).toBeChecked();
     await userEvent.click(on);
@@ -182,6 +188,7 @@ describe("KinesisStreamView", () => {
   test("encryption is turned on with a key from the KMS aliases", async () => {
     const fetch = routes();
     renderApp(<KinesisStreamView stream="orders" />);
+    await openSettings();
     await screen.findByLabelText("Key");
     await screen.findByRole("option", { name: "alias/orders-key" });
     await userEvent.selectOptions(screen.getByLabelText("Key"), "alias/orders-key");
@@ -197,6 +204,7 @@ describe("KinesisStreamView", () => {
   test("a tag is added, and a key that exists is refused", async () => {
     const fetch = routes(summary(), [{ Key: "team", Value: "data" }]);
     renderApp(<KinesisStreamView stream="orders" />);
+    await openSettings();
     await screen.findByText("data");
     await userEvent.type(screen.getByLabelText("Tag key"), "team");
     expect(screen.getByText(/The tag “team” exists/)).toBeInTheDocument();
@@ -212,8 +220,194 @@ describe("KinesisStreamView", () => {
   test("while the stream is updating its settings are disabled and it says why", async () => {
     routes(summary({ StreamStatus: "UPDATING" }));
     renderApp(<KinesisStreamView stream="orders" />);
+    await openSettings();
     expect(await screen.findByRole("status")).toHaveTextContent("updating");
     expect(screen.getByLabelText("Hours")).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "IncomingBytes" })).toBeDisabled();
+  });
+});
+
+const b64 = (text: string) => btoa(text);
+const SHARDS = [
+  {
+    ShardId: "shardId-000000000000",
+    HashKeyRange: { StartingHashKey: "0", EndingHashKey: "170141183460469231731687303715884105727" },
+    SequenceNumberRange: { StartingSequenceNumber: "1", EndingSequenceNumber: "9" },
+  },
+  {
+    ShardId: "shardId-000000000001",
+    ParentShardId: "shardId-000000000000",
+    HashKeyRange: { StartingHashKey: "0", EndingHashKey: "85070591730234615865843651857942052863" },
+    SequenceNumberRange: { StartingSequenceNumber: "10" },
+  },
+];
+
+describe("ShardsView", () => {
+  test("shows open and closed shards, the share of the key space and where a closed shard went", async () => {
+    mockFetch([["/kinesis/ListShards", opOk({ Shards: SHARDS })]]);
+    renderApp(<ShardsView stream="orders" />);
+    await screen.findAllByText("shardId-000000000001", { selector: "td" });
+    const rowOf = (id: string) => screen.getAllByRole("row").find((r) => r.querySelector("td")?.textContent === id)!;
+    const open = rowOf("shardId-000000000001");
+    expect(within(open).getByText("open")).toBeInTheDocument();
+    expect(within(open).getByText("0% – 25%")).toBeInTheDocument();
+    const closed = rowOf("shardId-000000000000");
+    expect(within(closed).getByText("closed")).toBeInTheDocument();
+    expect(within(closed).getByText(/into 000000000001/)).toBeInTheDocument();
+    expect(screen.getByText(/1 open, 1 closed/)).toBeInTheDocument();
+    // open shards come first
+    const ids = screen.getAllByRole("row").map((r) => r.textContent ?? "");
+    expect(ids[1]).toContain("shardId-000000000001");
+  });
+
+  test("pages are followed with the token alone", async () => {
+    const fetch = mockFetch([
+      [
+        "/kinesis/ListShards",
+        (_u: string, init?: RequestInit) =>
+          JSON.parse(init?.body as string).NextToken
+            ? opOk({ Shards: [SHARDS[1]] })
+            : opOk({ Shards: [SHARDS[0]], NextToken: "tok" }),
+      ],
+    ]);
+    renderApp(<ShardsView stream="orders" />);
+    await screen.findByText("shardId-000000000001", { selector: "td" });
+    expect(callInfo(fetch, 0).body).toEqual({ StreamName: "orders" });
+    expect(callInfo(fetch, 1).body).toEqual({ NextToken: "tok" });
+  });
+});
+
+describe("Records tab", () => {
+  const routes = (extra: [string, unknown][] = []) =>
+    mockFetch([
+      ["/kinesis/DescribeStreamSummary", opOk({ StreamDescriptionSummary: summary() })],
+      ["/kinesis/ListTagsForStream", opOk({ Tags: [] })],
+      ["/kinesis/ListShards", opOk({ Shards: SHARDS })],
+      ...extra,
+    ] as never);
+  const sent = (fetch: ReturnType<typeof routes>, op: string) =>
+    fetch.mock.calls
+      .map((_, i) => callInfo(fetch, i))
+      .filter((c) => c.method === "POST" && c.url.includes(`/kinesis/${op}`));
+
+  test("a record is put with its data as bytes, and a bad JSON is refused before anything is sent", async () => {
+    const fetch = routes([["/kinesis/PutRecord", opOk({ ShardId: "shardId-000000000001", SequenceNumber: "55" })]]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await userEvent.type(await screen.findByLabelText("Partition key"), "user-1");
+    await userEvent.selectOptions(screen.getByLabelText("Data is"), "json");
+    await userEvent.type(screen.getByLabelText("Data"), "{{nope");
+    expect(await screen.findByText(/not valid JSON/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Put record" })).toBeDisabled();
+    await userEvent.clear(screen.getByLabelText("Data"));
+    await userEvent.type(screen.getByLabelText("Data"), '{{"n":1}');
+    await userEvent.click(screen.getByRole("button", { name: "Put record" }));
+    await waitFor(() => expect(sent(fetch, "PutRecord")).toHaveLength(1));
+    expect(sent(fetch, "PutRecord")[0]!.body).toEqual({
+      StreamName: "orders",
+      PartitionKey: "user-1",
+      Data: { $base64: b64('{"n":1}') },
+    });
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Put 1 record on shardId-000000000001 (sequence 55)"),
+    );
+  });
+
+  test("several copies are one PutRecords batch with numbered keys, and failures are counted", async () => {
+    const fetch = routes([
+      [
+        "/kinesis/PutRecords",
+        opOk({ FailedRecordCount: 1, Records: [{ SequenceNumber: "1" }, { ErrorMessage: "Rate exceeded" }] }),
+      ],
+    ]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await userEvent.type(await screen.findByLabelText("Partition key"), "k");
+    await userEvent.type(screen.getByLabelText("Data"), "hi");
+    await userEvent.clear(screen.getByLabelText("Copies"));
+    await userEvent.type(screen.getByLabelText("Copies"), "2");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Number the partition keys" }));
+    await userEvent.click(screen.getByRole("button", { name: "Put 2 records" }));
+    await waitFor(() => expect(sent(fetch, "PutRecords")).toHaveLength(1));
+    expect(sent(fetch, "PutRecords")[0]!.body).toEqual({
+      StreamName: "orders",
+      Records: [
+        { PartitionKey: "k-1", Data: { $base64: "aGk=" } },
+        { PartitionKey: "k-2", Data: { $base64: "aGk=" } },
+      ],
+    });
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("1 of 2 records failed: Rate exceeded"));
+  });
+
+  test("reading starts an iterator on the chosen shard, shows the records decoded, and Next follows the iterator", async () => {
+    const fetch = routes([
+      ["/kinesis/GetShardIterator", opOk({ ShardIterator: "it-1" })],
+      [
+        "/kinesis/GetRecords",
+        (_u: string, init?: RequestInit) =>
+          JSON.parse(init?.body as string).ShardIterator === "it-1"
+            ? opOk({
+                Records: [
+                  {
+                    SequenceNumber: "100",
+                    PartitionKey: "a",
+                    ApproximateArrivalTimestamp: "2026-12-04T10:00:00.000Z",
+                    Data: { $base64: b64('{"n":1}') },
+                  },
+                  { SequenceNumber: "101", PartitionKey: "b", Data: { $base64: "//4A" } },
+                ],
+                NextShardIterator: "it-2",
+                MillisBehindLatest: 0,
+              })
+            : opOk({ Records: [], NextShardIterator: "it-3", MillisBehindLatest: 0 }),
+      ],
+    ]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    // the first open shard is the default
+    expect(await screen.findByLabelText("Shard")).toHaveValue("shardId-000000000001");
+    await userEvent.selectOptions(screen.getByLabelText("Start at"), "AT_SEQUENCE_NUMBER");
+    await userEvent.type(screen.getByLabelText("Sequence number"), "12x");
+    await userEvent.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("A sequence number is digits only");
+    await userEvent.clear(screen.getByLabelText("Sequence number"));
+    await userEvent.type(screen.getByLabelText("Sequence number"), "100");
+    await userEvent.click(screen.getByRole("button", { name: "Read" }));
+
+    const cards = await screen.findAllByTestId("record");
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]!).getByTestId("record-data")).toHaveTextContent('"n": 1');
+    expect(within(cards[1]!).getByText("binary, shown as base64")).toBeInTheDocument();
+    expect(within(cards[1]!).getByTestId("record-data")).toHaveTextContent("//4A");
+    expect(sent(fetch, "GetShardIterator")[0]!.body).toEqual({
+      StreamName: "orders",
+      ShardId: "shardId-000000000001",
+      ShardIteratorType: "AT_SEQUENCE_NUMBER",
+      StartingSequenceNumber: "100",
+    });
+    expect(sent(fetch, "GetRecords")[0]!.url).toContain("bytes=base64");
+    expect(sent(fetch, "GetRecords")[0]!.body).toEqual({ ShardIterator: "it-1", Limit: 10 });
+
+    // base64 shows the first record as it travelled
+    await userEvent.selectOptions(screen.getByLabelText("Show data as"), "base64");
+    expect(within(screen.getAllByTestId("record")[0]!).getByTestId("record-data")).toHaveTextContent(b64('{"n":1}'));
+
+    await userEvent.click(screen.getByRole("button", { name: "Next 10" }));
+    expect(await screen.findByText("No records in this range.")).toBeInTheDocument();
+    expect(sent(fetch, "GetRecords")[1]!.body).toEqual({ ShardIterator: "it-2", Limit: 10 });
+  });
+
+  test("an expired iterator says to read again", async () => {
+    routes([
+      ["/kinesis/GetShardIterator", opOk({ ShardIterator: "it-1" })],
+      [
+        "/kinesis/GetRecords",
+        (_u: string, init?: RequestInit) =>
+          JSON.parse(init?.body as string).ShardIterator === "it-1"
+            ? opOk({ Records: [], NextShardIterator: "old" })
+            : opFail("ExpiredIteratorException", "Iterator expired", 400),
+      ],
+    ]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Read" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Next 10" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/expired .* Read again/);
   });
 });

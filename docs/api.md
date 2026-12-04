@@ -46,10 +46,10 @@ or, for credential files, `"authMode": "files"` and `"filesDir": "9297"` instead
 ## Running any operation
 
 ```http
-POST /api/targets/:tid/:service/:operation[?region=eu-west-1]
+POST /api/targets/:tid/:service/:operation[?region=eu-west-1][&bytes=base64]
 ```
 
-The body is the operation's input exactly as the AWS SDK for JavaScript v3 expects it. Binary values are sent as `{"$base64": "…"}`. The response is always HTTP 200 with an envelope:
+The body is the operation's input exactly as the AWS SDK for JavaScript v3 expects it. Binary values are sent as `{"$base64": "…"}`. In the output, a byte array that is small valid text is a string and any other is its size (`<12 bytes>`); add `bytes=base64` to the query to get every byte array whole as `{"$base64": "…"}` (the Kinesis screen reads records this way). The response is always HTTP 200 with an envelope:
 
 ```json
 { "ok": true, "ms": 12, "output": { "Buckets": [] } }

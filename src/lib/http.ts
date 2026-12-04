@@ -26,10 +26,18 @@ function bytes(v: Uint8Array) {
   }
   return `<${v.length} bytes>`;
 }
-export const sdkJson = (body: unknown, status = 200) =>
+// With `binary: "base64"` every byte array is sent as {"$base64": "..."}, whole, for screens that show raw bytes
+// (a Kinesis record's data). The default stays as above, so nothing else changes.
+export const sdkJson = (body: unknown, status = 200, o: { binary?: "base64" } = {}) =>
   new NextResponse(
     JSON.stringify(body, (_k, v: unknown) =>
-      v instanceof Uint8Array ? bytes(v) : typeof v === "bigint" ? v.toString() : v,
+      v instanceof Uint8Array
+        ? o.binary === "base64"
+          ? { $base64: Buffer.from(v).toString("base64") }
+          : bytes(v)
+        : typeof v === "bigint"
+          ? v.toString()
+          : v,
     ),
     {
       status,

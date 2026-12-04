@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, test } from "./fixtures";
+import { expect, test, uniq } from "./fixtures";
 
 // Automated WCAG 2 A/AA checks (axe) on the main screens, in both themes. Only serious and critical findings fail:
 // axe cannot judge everything, so this is a floor, not a certificate.
@@ -48,4 +48,32 @@ test("the command palette is accessible", async ({ page, target }) => {
   await page.keyboard.press("ControlOrMeta+k");
   await expect(page.getByTestId("palette")).toBeVisible();
   expect(await violations(page)).toEqual([]);
+});
+
+test("a Kinesis stream's tabs are accessible, with records on screen", async ({ page, target, call }) => {
+  const name = uniq("e2e-k");
+  await call("kinesis", "CreateStream", { StreamName: name, ShardCount: 1 });
+  try {
+    await expect
+      .poll(
+        async () =>
+          (await call("kinesis", "DescribeStreamSummary", { StreamName: name })).StreamDescriptionSummary.StreamStatus,
+      )
+      .toBe("ACTIVE");
+    await call("kinesis", "PutRecord", { StreamName: name, PartitionKey: "k", Data: { $base64: btoa('{"a":1}') } });
+    const found: string[] = [];
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${target.base}/kinesis/${name}`);
+      await page.getByRole("button", { name: "Read", exact: true }).click();
+      await expect(page.getByTestId("record")).toHaveCount(1);
+      for (const tab of [/^Records/, /^Shards/, /^Settings/]) {
+        await page.getByRole("tab", { name: tab }).click();
+        found.push(...(await violations(page)).map((v) => `[${theme}] ${String(tab)}: ${v}`));
+      }
+    }
+    expect(found).toEqual([]);
+  } finally {
+    await call("kinesis", "DeleteStream", { StreamName: name });
+  }
 });
