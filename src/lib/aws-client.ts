@@ -40,8 +40,12 @@ export async function callOp<Out = unknown>(
   op: string,
   input: unknown = {},
   region?: string,
+  o: { bytes?: "base64" } = {},
 ): Promise<Out> {
-  const r = await fetch(`/api/targets/${tid}/${svc}/${op}${region ? `?region=${encodeURIComponent(region)}` : ""}`, {
+  const query = [region ? `region=${encodeURIComponent(region)}` : "", o.bytes ? `bytes=${o.bytes}` : ""].filter(
+    Boolean,
+  );
+  const r = await fetch(`/api/targets/${tid}/${svc}/${op}${query.length ? `?${query.join("&")}` : ""}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input ?? {}),

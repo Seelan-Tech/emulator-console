@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input, Label, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMutateOp, useOp, useRunOp } from "@/lib/aws-client";
 
 import {
@@ -27,6 +28,8 @@ import {
   validateRetention,
   validateTag,
 } from "./logic";
+import { RecordsView } from "./records-view";
+import { ShardsView, useShards } from "./shards-view";
 import { StatusBadge } from "./streams";
 
 const DEFAULT_KEY = "alias/aws/kinesis";
@@ -41,6 +44,7 @@ export function KinesisStreamView({ stream }: { stream: string }) {
   );
   const s = summary.data?.StreamDescriptionSummary;
   const busy = isBusy(s?.StreamStatus);
+  const shards = useShards(stream);
 
   return (
     <div className="mx-auto w-full max-w-5xl p-6">
@@ -67,13 +71,29 @@ export function KinesisStreamView({ stream }: { stream: string }) {
           <Overview s={s!} />
           {busy && (
             <p className="text-sm text-muted-foreground" role="status">
-              The stream is {s?.StreamStatus?.toLowerCase() ?? "not ready"}: settings can be changed once it is active.
+              The stream is {s?.StreamStatus?.toLowerCase() ?? "not ready"}: records and settings can be changed once it
+              is active.
             </p>
           )}
-          <Retention stream={stream} hours={s?.RetentionPeriodHours ?? 24} disabled={busy} />
-          <Metrics stream={stream} on={metricsOf(s!)} disabled={busy} />
-          <Encryption stream={stream} s={s!} disabled={busy} />
-          <Tags stream={stream} />
+          <Tabs defaultValue="records">
+            <TabsList>
+              <TabsTrigger value="records">Records</TabsTrigger>
+              <TabsTrigger value="shards">Shards{shards.data ? ` (${shards.data.length})` : ""}</TabsTrigger>
+              <TabsTrigger value="settings">Settings</TabsTrigger>
+            </TabsList>
+            <TabsContent value="records">
+              <RecordsView stream={stream} disabled={busy} />
+            </TabsContent>
+            <TabsContent value="shards">
+              <ShardsView stream={stream} />
+            </TabsContent>
+            <TabsContent value="settings" className="grid gap-6">
+              <Retention stream={stream} hours={s?.RetentionPeriodHours ?? 24} disabled={busy} />
+              <Metrics stream={stream} on={metricsOf(s!)} disabled={busy} />
+              <Encryption stream={stream} s={s!} disabled={busy} />
+              <Tags stream={stream} />
+            </TabsContent>
+          </Tabs>
         </div>
       )}
     </div>

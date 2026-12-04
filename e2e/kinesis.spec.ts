@@ -26,6 +26,7 @@ test("Kinesis: create a stream, change its settings, delete it with a typed conf
 
     await page.goto(`${target.base}/kinesis/${name}`);
     await expect(page.getByTestId("open-shards")).toHaveText("2");
+    await page.getByRole("tab", { name: "Settings" }).click();
 
     // retention: out of range is refused, then raised
     await page.getByLabel("Hours").fill("12");
@@ -61,6 +62,8 @@ test("Kinesis: create a stream, change its settings, delete it with a typed conf
     await page.getByRole("button", { name: "Turn off" }).click();
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible({ timeout: 20_000 });
   } finally {
+    // a stream cannot be deleted while it is updating, and the list may still show an earlier status
+    await expect.poll(async () => (await summary(call, name)).StreamStatus, { timeout: 30_000 }).toBe("ACTIVE");
     await page.goto(`${target.base}/kinesis`);
     await expect(row.getByText("active")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("button", { name: `Delete stream ${name}` }).click();
@@ -88,6 +91,94 @@ test("Kinesis: an on-demand stream, found from the command palette", async ({ pa
     await expect(page).toHaveURL(new RegExp(`/kinesis/${name}$`));
     await expect(page.getByRole("heading", { name })).toBeVisible();
   } finally {
+    await call("kinesis", "DeleteStream", { StreamName: name });
+  }
+});
+
+test("Kinesis: put records, read them back per shard, see shards close after a reshard", async ({
+  page,
+  target,
+  call,
+}) => {
+  const name = uniq("e2e-k");
+  await call("kinesis", "CreateStream", { StreamName: name, ShardCount: 2 });
+  const active = async () =>
+    (await call("kinesis", "DescribeStreamSummary", { StreamName: name })).StreamDescriptionSummary.StreamStatus ===
+    "ACTIVE";
+  try {
+    await expect.poll(active, { timeout: 20_000 }).toBe(true);
+    await page.goto(`${target.base}/kinesis/${name}`);
+
+    // one JSON record, then 20 copies whose keys are numbered so both shards get some
+    await page.getByLabel("Partition key").fill("order");
+    await page.getByLabel("Data is").selectOption("json");
+    await page.getByLabel("Data", { exact: true }).fill('{"order":42}');
+    await page.getByRole("button", { name: "Put record" }).click();
+    await expectToast(page, /^Put 1 record on shardId-/);
+    await page.getByLabel("Partition key").fill("bulk");
+    await page.getByLabel("Copies").fill("20");
+    await page.getByRole("checkbox", { name: "Number the partition keys" }).click();
+    await page.getByRole("button", { name: "Put 20 records" }).click();
+    await expectToast(page, "Put 20 records");
+
+    // a record of bytes that are not text, put with the API
+    await call("kinesis", "PutRecord", {
+      StreamName: name,
+      PartitionKey: "bin",
+      Data: { $base64: "//4A" },
+      ExplicitHashKey: "0",
+    });
+
+    // read both shards from the start: 22 records in all, the JSON one decoded
+    let total = 0;
+    let sawJson = false;
+    let sawBinary = false;
+    for (const shard of ["shardId-000000000000", "shardId-000000000001"]) {
+      await page.getByLabel("Shard", { exact: true }).selectOption(shard);
+      await page.getByRole("textbox", { name: "Records", exact: true }).fill("50");
+      await page.getByRole("button", { name: "Read", exact: true }).click();
+      await expect(page.getByTestId("records")).toBeVisible();
+      await expect(page.getByRole("status").filter({ hasText: `records from ${shard}` })).toBeVisible();
+      total += await page.getByTestId("record").count();
+      sawJson ||= await page
+        .getByTestId("record-data")
+        .filter({ hasText: '"order": 42' })
+        .count()
+        .then((n) => n > 0);
+      sawBinary ||= await page
+        .getByText("binary, shown as base64")
+        .count()
+        .then((n) => n > 0);
+    }
+    expect(total).toBe(22);
+    expect(sawJson).toBe(true);
+    expect(sawBinary).toBe(true);
+
+    // a small page, then Next reads on from it
+    await page.getByLabel("Shard", { exact: true }).selectOption("shardId-000000000000");
+    await page.getByRole("textbox", { name: "Records", exact: true }).fill("2");
+    await page.getByRole("button", { name: "Read", exact: true }).click();
+    await expect(page.getByTestId("record")).toHaveCount(2);
+    const first = await page.getByTestId("record").first().textContent();
+    await page.getByRole("button", { name: "Next 2" }).click();
+    await expect(page.getByTestId("record").first()).not.toHaveText(first!);
+
+    // reshard: the two shards close and four open
+    await call("kinesis", "UpdateShardCount", {
+      StreamName: name,
+      TargetShardCount: 4,
+      ScalingType: "UNIFORM_SCALING",
+    });
+    await expect.poll(active, { timeout: 30_000 }).toBe(true);
+    await page.goto(`${target.base}/kinesis/${name}`);
+    await page.getByRole("tab", { name: /^Shards/ }).click();
+    await expect(page.getByText("4 open, 2 closed")).toBeVisible();
+    await expect(page.getByRole("cell", { name: "closed" })).toHaveCount(2);
+  } finally {
+    await expect
+      .poll(active, { timeout: 30_000 })
+      .toBe(true)
+      .catch(() => {});
     await call("kinesis", "DeleteStream", { StreamName: name });
   }
 });

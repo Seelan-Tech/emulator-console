@@ -29,6 +29,14 @@ describe("callOp", () => {
     expect(callInfo(f).url).toBe("/api/targets/T/sqs/ListQueues?region=eu-west-1");
   });
 
+  test("bytes=base64 asks for byte arrays whole, next to the region", async () => {
+    const f = mockFetch([["/api/", opOk({})]]);
+    await callOp("T", "kinesis", "GetRecords", {}, "eu-west-1", { bytes: "base64" });
+    expect(callInfo(f).url).toBe("/api/targets/T/kinesis/GetRecords?region=eu-west-1&bytes=base64");
+    await callOp("T", "kinesis", "GetRecords", {}, undefined, { bytes: "base64" });
+    expect(callInfo(f, 1).url).toBe("/api/targets/T/kinesis/GetRecords?bytes=base64");
+  });
+
   test("an AWS error keeps its name and status", async () => {
     mockFetch([["/api/", opFail("NoSuchBucket", "The bucket does not exist", 404)]]);
     await expect(callOp("T", "s3", "HeadBucket", {})).rejects.toMatchObject({

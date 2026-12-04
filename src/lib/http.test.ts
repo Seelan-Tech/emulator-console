@@ -33,6 +33,13 @@ test("sdkJson shows small text bytes as strings, binary as a size, and bigint as
   });
 });
 
+test("sdkJson can send byte arrays whole as base64, for screens that show raw bytes", async () => {
+  const res = sdkJson({ bin: new Uint8Array([0xff, 0xfe, 0x00]), text: new TextEncoder().encode("hi"), n: 1 }, 200, {
+    binary: "base64",
+  });
+  assert.deepEqual((await res.json()) as unknown, { bin: { $base64: "//4A" }, text: { $base64: "aGk=" }, n: 1 });
+});
+
 test("sdkJson reports very large byte arrays by size without decoding them", async () => {
   const big = new Uint8Array(1024 * 1024 + 1).fill(65);
   assert.deepEqual((await sdkJson({ big }).json()) as unknown, { big: `<${big.length} bytes>` });
