@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Does the Dockerfile's base image have Debian's security fixes yet? Until it does, the Dockerfile carries a layer that
-# upgrades those packages itself (libpam, libzstd1, zlib1g); once the base image has all of them, that layer can go.
+# Does the Dockerfile's base image have Debian's security fixes yet? Until it does, .trivyignore accepts those CVEs
+# (libpam, libzstd1, zlib1g) for a while; once the base image has all of them, those lines can go.
 #
 #   scripts/check-base-image.sh [image]
 #
-# Exit codes: 0 the image has every fix, 1 not yet, 2 the check could not run, 3 the workaround is gone (nothing to watch).
+# Exit codes: 0 the image has every fix, 1 not yet, 2 the check could not run, 3 the .trivyignore entries are gone (nothing to watch).
 # The workflow .github/workflows/base-image-watch.yml runs it daily. To watch another package add a line to `fixes`.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -17,8 +17,8 @@ fixes=(
 )
 
 dockerfile="${DOCKERFILE:-Dockerfile}"
-if ! grep -q "check-base-image.sh" "$dockerfile"; then
-  echo "The base image workaround is no longer in $dockerfile: nothing to watch"
+if ! grep -q "CVE-2025-6020" "${TRIVYIGNORE:-.trivyignore}" 2>/dev/null; then
+  echo "The base image CVEs are no longer in .trivyignore: nothing to watch"
   exit 3
 fi
 image="${1:-$(grep -E '^FROM node:' "$dockerfile" | tail -1 | awk '{print $2}')}"
@@ -43,7 +43,7 @@ for entry in "${fixes[@]}"; do
   fi
 done
 if [ "$behind" -eq 0 ]; then
-  echo "The base image has every fix: the workaround layer can go"
+  echo "The base image has every fix: the .trivyignore entries can go"
   exit 0
 fi
 exit 1

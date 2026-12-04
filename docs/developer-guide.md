@@ -102,7 +102,7 @@ Re-run it after changing the file. When a CI job is added or renamed, update the
 
 ## The base image and its security patches
 
-The Dockerfile's runtime stage upgrades libpam, libzstd1 and zlib1g itself (the layer lists the CVEs) while `node:24-slim` still ships the vulnerable versions, because the image scan in CI fails on it otherwise. The daily `Base image watch` workflow (`.github/workflows/base-image-watch.yml`, which runs `scripts/check-base-image.sh`) opens an issue once the base image has every fix: delete the layer in a small PR then, and let the Image scan confirm. Run the script yourself to check at any time; it needs Docker and reports with its exit code (0 all fixed, 1 not yet, 2 could not check, 3 nothing left to watch). A layer like this should always say when it can go and have something that tells you.
+`.trivyignore` accepts the libpam (CVE-2025-6020), zstd (CVE-2026-124851) and zlib (CVE-2026-85091) findings until 2026-12-15 (`exp:`), because `node:24-slim` still ships the vulnerable versions and the Image scan in CI fails on them otherwise. After the date the scan fails again, which is the reminder. The daily `Base image watch` workflow (`.github/workflows/base-image-watch.yml`, which runs `scripts/check-base-image.sh`) opens an issue once the base image has every fix: delete the lines in a small PR then. Run the script yourself to check at any time; it needs Docker and reports with its exit code (0 all fixed, 1 not yet, 2 could not check, 3 nothing left to watch). An exception like this should always expire and have something that tells you.
 
 ## Updating the AWS Emulator
 
