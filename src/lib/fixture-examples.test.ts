@@ -11,6 +11,11 @@ import { operationInput } from "./schema";
 
 // The fixtures in examples/fixtures are documentation: they have to stay valid for the SDK in this repository.
 const dir = join(process.cwd(), "examples", "fixtures");
+const fixtureOf = (text: string) => {
+  const [fixture] = parseFixtureFile(text) as FixtureData[];
+  assert.ok(fixture);
+  return fixture;
+};
 const files = readdirSync(dir).filter((f) => f.endsWith(".fixture.json"));
 
 test("there are example fixtures", () => assert.ok(files.length > 0));
@@ -19,12 +24,12 @@ for (const file of files) {
   const text = readFileSync(join(dir, file), "utf8");
 
   test(`${file} is written the way the console exports it`, () => {
-    const [fixture] = parseFixtureFile(text) as FixtureData[];
+    const fixture = fixtureOf(text);
     assert.equal(fixtureFile(fixture), text);
   });
 
   test(`${file} has no problems but the steps that send again on every replay`, async () => {
-    const [fixture] = parseFixtureFile(text) as FixtureData[];
+    const fixture = fixtureOf(text);
     const problems = await checkSteps(fixture.steps, {
       operations: (s) => operations(s as never),
       input: (s, o) => operationInput(s as never, o),
@@ -35,9 +40,7 @@ for (const file of files) {
 }
 
 test("the Step Functions showcase machine is a valid definition once its ids are filled in", () => {
-  const [fixture] = parseFixtureFile(
-    readFileSync(join(dir, "step-functions-showcase.fixture.json"), "utf8"),
-  ) as FixtureData[];
+  const fixture = fixtureOf(readFileSync(join(dir, "step-functions-showcase.fixture.json"), "utf8"));
   const create = fixture.steps.find((s) => (s as { input?: { name?: string } }).input?.name === "showcase-orders") as {
     input: { definition: string };
   };
