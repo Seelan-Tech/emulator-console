@@ -1,0 +1,168 @@
+{
+  "format": "emulator-console-fixture",
+  "version": 1,
+  "name": "step-functions-showcase",
+  "description": "A state machine that uses every state kind, logic state and action of the designer: Pass, Wait, Succeed, Fail, Choice, Parallel, Map, Retry and Catch, and Lambda, DynamoDB, SQS, SNS, EventBridge and Step Functions tasks. It builds the roles, function, queue, topic, table and a child machine, runs the machine once and checks the result.",
+  "steps": [
+    {
+      "service": "iam",
+      "operation": "CreateRole",
+      "input": {
+        "RoleName": "showcase-fn-role",
+        "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"lambda.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"
+      },
+      "capture": {
+        "functionRoleArn": "Role.Arn"
+      }
+    },
+    {
+      "service": "iam",
+      "operation": "CreateRole",
+      "input": {
+        "RoleName": "showcase-role",
+        "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"states.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"
+      },
+      "capture": {
+        "roleArn": "Role.Arn"
+      }
+    },
+    {
+      "service": "iam",
+      "operation": "PutRolePolicy",
+      "input": {
+        "RoleName": "showcase-role",
+        "PolicyName": "designer-actions",
+        "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"lambda:InvokeFunction\", \"sqs:SendMessage\", \"sns:Publish\", \"dynamodb:GetItem\", \"dynamodb:PutItem\", \"events:PutEvents\", \"states:StartExecution\"], \"Resource\": \"*\"}]}"
+      }
+    },
+    {
+      "service": "lambda",
+      "operation": "CreateFunction",
+      "input": {
+        "FunctionName": "showcase-score",
+        "Runtime": "python3.12",
+        "Handler": "lambda_function.handler",
+        "Role": "{{functionRoleArn}}",
+        "Code": {
+          "ZipFile": {
+            "$base64": "UEsDBBQAAAAAAAAAIVwu6T/HfwAAAH8AAAASAAAAbGFtYmRhX2Z1bmN0aW9uLnB5ZGVmIGhhbmRsZXIoZXZlbnQsIGNvbnRleHQpOgogICAgYW1vdW50ID0gZXZlbnQuZ2V0KCJhbW91bnQiLCAwKQogICAgcmV0dXJuIHsic2NvcmUiOiBtaW4oMTAwLCBhbW91bnQgLy8gMTApLCAiY2hlY2tlZCI6IFRydWV9ClBLAQIUAxQAAAAAAAAAIVwu6T/HfwAAAH8AAAASAAAAAAAAAAAAAACkAQAAAABsYW1iZGFfZnVuY3Rpb24ucHlQSwUGAAAAAAEAAQBAAAAArwAAAAAA"
+          }
+        }
+      },
+      "capture": {
+        "functionArn": "FunctionArn"
+      },
+      "delayAfterMs": 5000
+    },
+    {
+      "service": "sqs",
+      "operation": "CreateQueue",
+      "input": {
+        "QueueName": "showcase-queue"
+      },
+      "capture": {
+        "queueUrl": "QueueUrl"
+      }
+    },
+    {
+      "service": "sns",
+      "operation": "CreateTopic",
+      "input": {
+        "Name": "showcase-topic"
+      },
+      "capture": {
+        "topicArn": "TopicArn"
+      }
+    },
+    {
+      "service": "dynamodb",
+      "operation": "CreateTable",
+      "input": {
+        "TableName": "showcase-orders",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [
+          {
+            "AttributeName": "id",
+            "AttributeType": "S"
+          }
+        ],
+        "KeySchema": [
+          {
+            "AttributeName": "id",
+            "KeyType": "HASH"
+          }
+        ]
+      },
+      "delayAfterMs": 3000
+    },
+    {
+      "service": "sfn",
+      "operation": "CreateStateMachine",
+      "input": {
+        "name": "showcase-child",
+        "roleArn": "{{roleArn}}",
+        "definition": "{\"Comment\": \"Started by the showcase machine\", \"StartAt\": \"Receive\", \"States\": {\"Receive\": {\"Type\": \"Pass\", \"Result\": \"received\", \"ResultPath\": \"$.status\", \"Next\": \"Done\"}, \"Done\": {\"Type\": \"Succeed\"}}}"
+      },
+      "capture": {
+        "childArn": "stateMachineArn"
+      }
+    },
+    {
+      "service": "sfn",
+      "operation": "CreateStateMachine",
+      "input": {
+        "name": "showcase-orders",
+        "roleArn": "{{roleArn}}",
+        "definition": "{\n  \"Comment\": \"Showcase: every flow state, all three logic states, every action, retry and catch\",\n  \"StartAt\": \"Validate\",\n  \"States\": {\n    \"Validate\": {\n      \"Type\": \"Pass\",\n      \"Comment\": \"Flow: Pass sets a fixed result\",\n      \"Result\": {\n        \"source\": \"showcase\"\n      },\n      \"ResultPath\": \"$.meta\",\n      \"Next\": \"Pause\"\n    },\n    \"Pause\": {\n      \"Type\": \"Wait\",\n      \"Comment\": \"Flow: Wait\",\n      \"Seconds\": 1,\n      \"Next\": \"Score\"\n    },\n    \"Score\": {\n      \"Type\": \"Task\",\n      \"Comment\": \"Action: Lambda, with Retry and Catch\",\n      \"Resource\": \"arn:aws:states:::lambda:invoke\",\n      \"Parameters\": {\n        \"FunctionName\": \"{{functionArn}}\",\n        \"Payload\": {\n          \"amount.$\": \"$.amount\"\n        }\n      },\n      \"ResultSelector\": {\n        \"score.$\": \"$.Payload.score\"\n      },\n      \"ResultPath\": \"$.scoring\",\n      \"Retry\": [\n        {\n          \"ErrorEquals\": [\n            \"Lambda.ServiceException\",\n            \"Lambda.TooManyRequestsException\"\n          ],\n          \"IntervalSeconds\": 1,\n          \"MaxAttempts\": 2,\n          \"BackoffRate\": 2\n        }\n      ],\n      \"Catch\": [\n        {\n          \"ErrorEquals\": [\n            \"States.ALL\"\n          ],\n          \"Next\": \"RecordFailure\",\n          \"ResultPath\": \"$.error\"\n        }\n      ],\n      \"Next\": \"Route\"\n    },\n    \"Route\": {\n      \"Type\": \"Choice\",\n      \"Comment\": \"Logic: Choice by amount\",\n      \"Choices\": [\n        {\n          \"Variable\": \"$.amount\",\n          \"NumericGreaterThanEquals\": 1000,\n          \"Next\": \"Large\"\n        },\n        {\n          \"Variable\": \"$.amount\",\n          \"NumericGreaterThanEquals\": 100,\n          \"Next\": \"Medium\"\n        }\n      ],\n      \"Default\": \"Small\"\n    },\n    \"Large\": {\n      \"Type\": \"Pass\",\n      \"Result\": {\n        \"name\": \"large\"\n      },\n      \"ResultPath\": \"$.tier\",\n      \"Next\": \"Store\"\n    },\n    \"Medium\": {\n      \"Type\": \"Pass\",\n      \"Result\": {\n        \"name\": \"medium\"\n      },\n      \"ResultPath\": \"$.tier\",\n      \"Next\": \"Store\"\n    },\n    \"Small\": {\n      \"Type\": \"Pass\",\n      \"Result\": {\n        \"name\": \"small\"\n      },\n      \"ResultPath\": \"$.tier\",\n      \"Next\": \"Store\"\n    },\n    \"Store\": {\n      \"Type\": \"Task\",\n      \"Comment\": \"Action: DynamoDB put item\",\n      \"Resource\": \"arn:aws:states:::dynamodb:putItem\",\n      \"Parameters\": {\n        \"TableName\": \"showcase-orders\",\n        \"Item\": {\n          \"id\": {\n            \"S.$\": \"$.orderId\"\n          },\n          \"tier\": {\n            \"S.$\": \"$.tier.name\"\n          },\n          \"amount\": {\n            \"N.$\": \"States.Format('{}', $.amount)\"\n          }\n        }\n      },\n      \"ResultPath\": \"$.stored\",\n      \"Next\": \"ReadBack\"\n    },\n    \"ReadBack\": {\n      \"Type\": \"Task\",\n      \"Comment\": \"Action: DynamoDB get item\",\n      \"Resource\": \"arn:aws:states:::dynamodb:getItem\",\n      \"Parameters\": {\n        \"TableName\": \"showcase-orders\",\n        \"Key\": {\n          \"id\": {\n            \"S.$\": \"$.orderId\"\n          }\n        }\n      },\n      \"ResultSelector\": {\n        \"tier.$\": \"$.Item.tier.S\"\n      },\n      \"ResultPath\": \"$.saved\",\n      \"Next\": \"Notify\"\n    },\n    \"Notify\": {\n      \"Type\": \"Parallel\",\n      \"Comment\": \"Logic: Parallel, three actions side by side\",\n      \"ResultPath\": \"$.notified\",\n      \"Next\": \"EachItem\",\n      \"Branches\": [\n        {\n          \"StartAt\": \"Queue\",\n          \"States\": {\n            \"Queue\": {\n              \"Type\": \"Task\",\n              \"Comment\": \"Action: SQS send message\",\n              \"Resource\": \"arn:aws:states:::sqs:sendMessage\",\n              \"Parameters\": {\n                \"QueueUrl\": \"{{queueUrl}}\",\n                \"MessageBody.$\": \"$.orderId\"\n              },\n              \"ResultSelector\": {\n                \"messageId.$\": \"$.MessageId\"\n              },\n              \"End\": true\n            }\n          }\n        },\n        {\n          \"StartAt\": \"Topic\",\n          \"States\": {\n            \"Topic\": {\n              \"Type\": \"Task\",\n              \"Comment\": \"Action: SNS publish\",\n              \"Resource\": \"arn:aws:states:::sns:publish\",\n              \"Parameters\": {\n                \"TopicArn\": \"{{topicArn}}\",\n                \"Message.$\": \"$.orderId\"\n              },\n              \"ResultSelector\": {\n                \"messageId.$\": \"$.MessageId\"\n              },\n              \"End\": true\n            }\n          }\n        },\n        {\n          \"StartAt\": \"Bus\",\n          \"States\": {\n            \"Bus\": {\n              \"Type\": \"Task\",\n              \"Comment\": \"Action: EventBridge put events\",\n              \"Resource\": \"arn:aws:states:::events:putEvents\",\n              \"Parameters\": {\n                \"Entries\": [\n                  {\n                    \"Source\": \"showcase.orders\",\n                    \"DetailType\": \"order.placed\",\n                    \"Detail\": {\n                      \"orderId.$\": \"$.orderId\"\n                    }\n                  }\n                ]\n              },\n              \"ResultSelector\": {\n                \"failed.$\": \"$.FailedEntryCount\"\n              },\n              \"End\": true\n            }\n          }\n        }\n      ]\n    },\n    \"EachItem\": {\n      \"Type\": \"Map\",\n      \"Comment\": \"Logic: Map over the items\",\n      \"ItemsPath\": \"$.items\",\n      \"MaxConcurrency\": 2,\n      \"ResultPath\": \"$.lines\",\n      \"ItemProcessor\": {\n        \"ProcessorConfig\": {\n          \"Mode\": \"INLINE\"\n        },\n        \"StartAt\": \"Line\",\n        \"States\": {\n          \"Line\": {\n            \"Type\": \"Pass\",\n            \"Parameters\": {\n              \"sku.$\": \"$.sku\",\n              \"quantity.$\": \"$.qty\"\n            },\n            \"End\": true\n          }\n        }\n      },\n      \"Next\": \"HandOff\"\n    },\n    \"HandOff\": {\n      \"Type\": \"Task\",\n      \"Comment\": \"Action: start another state machine\",\n      \"Resource\": \"arn:aws:states:::states:startExecution\",\n      \"Parameters\": {\n        \"StateMachineArn\": \"{{childArn}}\",\n        \"Input\": {\n          \"orderId.$\": \"$.orderId\"\n        }\n      },\n      \"ResultSelector\": {\n        \"started.$\": \"$.ExecutionArn\"\n      },\n      \"ResultPath\": \"$.child\",\n      \"Next\": \"Done\"\n    },\n    \"Done\": {\n      \"Type\": \"Succeed\",\n      \"Comment\": \"Flow: Succeed\"\n    },\n    \"RecordFailure\": {\n      \"Type\": \"Pass\",\n      \"Comment\": \"Where Catch goes\",\n      \"Next\": \"OrderFailed\"\n    },\n    \"OrderFailed\": {\n      \"Type\": \"Fail\",\n      \"Comment\": \"Flow: Fail\",\n      \"Error\": \"ScoringFailed\",\n      \"Cause\": \"The scoring function failed\"\n    }\n  }\n}"
+      },
+      "capture": {
+        "machineArn": "stateMachineArn"
+      }
+    },
+    {
+      "service": "sfn",
+      "operation": "StartExecution",
+      "input": {
+        "stateMachineArn": "{{machineArn}}",
+        "input": "{\"orderId\": \"o-1\", \"amount\": 250, \"items\": [{\"sku\": \"a\", \"qty\": 2}, {\"sku\": \"b\", \"qty\": 5}]}"
+      },
+      "capture": {
+        "executionArn": "executionArn"
+      },
+      "delayAfterMs": 4000
+    },
+    {
+      "service": "sfn",
+      "operation": "DescribeExecution",
+      "input": {
+        "executionArn": "{{executionArn}}"
+      },
+      "retries": 5,
+      "retryDelayMs": 2000,
+      "expect": [
+        {
+          "path": "status",
+          "equals": "SUCCEEDED"
+        }
+      ]
+    },
+    {
+      "service": "dynamodb",
+      "operation": "GetItem",
+      "input": {
+        "TableName": "showcase-orders",
+        "Key": {
+          "id": {
+            "S": "o-1"
+          }
+        }
+      },
+      "expect": [
+        {
+          "path": "Item.tier.S",
+          "equals": "medium"
+        }
+      ]
+    }
+  ]
+}
