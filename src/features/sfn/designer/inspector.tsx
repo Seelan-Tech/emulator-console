@@ -1,5 +1,5 @@
 "use client";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -9,32 +9,27 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { ActionFields } from "./action-fields";
 import { actionOf } from "./actions";
+import { ChoiceRules } from "./choice-rules";
 import { ErrorHandling } from "./error-handling";
 import { CommitInput, JsonField } from "./fields";
 import {
+  addBranch,
   type EditResult,
   HAS_NEXT,
   JSON_FIELDS,
   parsePathField,
   PATH_FIELDS,
+  removeBranch,
   renameState,
   replaceState,
   setNext,
+  stateInfo,
   updateState,
   usesJsonata,
 } from "./model";
 import type { Diagnostic } from "./validate";
 
 type State = Record<string, unknown> & { Type?: string };
-
-function rootStates(text: string): Record<string, State> | undefined {
-  try {
-    const v = JSON.parse(text) as { States?: Record<string, State> };
-    return v.States && typeof v.States === "object" ? v.States : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 const showPath = (v: unknown) => (v === null ? "null" : typeof v === "string" ? v : "");
 const supports = (list: readonly string[], kind: string | undefined) => !!kind && list.includes(kind);
@@ -54,14 +49,14 @@ export function Inspector({
   onDelete: () => void;
   diagnostics: Diagnostic[];
 }) {
-  const states = rootStates(text) ?? {};
-  const state = states[name];
-  if (!state) return null;
+  const info = stateInfo(text, name);
+  if (!info) return null;
+  const { state } = info;
   const kind = state.Type;
   const jsonata = usesJsonata(text, name);
   const exec = (r: EditResult) => apply(r);
   const set = (patch: Record<string, unknown>) => exec(updateState(text, name, patch));
-  const others = Object.keys(states).filter((n) => n !== name);
+  const others = info.siblings;
   const own = diagnostics.filter((d) => d.state === name);
 
   const pathField = (field: string, label: string, hint: string) => (
@@ -154,11 +149,9 @@ export function Inspector({
             </>
           )}
           {kind === "Task" && <TaskFields state={state} set={set} />}
-          {(kind === "Choice" || kind === "Parallel" || kind === "Map") && (
-            <p className="text-sm text-muted-foreground">
-              The settings of a {kind} state are in the Definition tab for now.
-            </p>
-          )}
+          {kind === "Choice" && <ChoiceRules state={state} others={others} save={set} />}
+          {kind === "Parallel" && <BranchFields text={text} name={name} state={state} apply={apply} />}
+          {kind === "Map" && <MapFields state={state} set={set} />}
           {supports(HAS_NEXT, kind) && (
             <div className="grid gap-1">
               <Label htmlFor="insp-next">Next state</Label>
@@ -259,6 +252,86 @@ function TaskFields({ state, set }: { state: State; set: (patch: Record<string, 
           return /^[1-9]\d*$/.test(t)
             ? set({ TimeoutSeconds: Number(t) })
             : "Timeout is a whole number of seconds, 1 or more";
+        }}
+      />
+    </>
+  );
+}
+
+// A Parallel: its branches, each a flow of its own on the canvas; add one or take one away.
+function BranchFields({
+  text,
+  name,
+  state,
+  apply,
+}: {
+  text: string;
+  name: string;
+  state: State;
+  apply: (r: EditResult) => string | void;
+}) {
+  const n = Array.isArray(state.Branches) ? state.Branches.length : 0;
+  const run = (r: EditResult) => {
+    const err = apply(r);
+    if (err) toast.error(err);
+  };
+  return (
+    <div className="grid gap-2">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold">Branches</h3>
+        <Button type="button" size="sm" variant="outline" onClick={() => run(addBranch(text, name))}>
+          <Plus /> Add branch
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Every branch gets the same input and runs at once. Build each one on the canvas below the workflow.
+      </p>
+      {Array.from({ length: n }, (_, i) => (
+        <div key={i} className="flex items-center justify-between rounded-md border px-2 py-1 text-sm">
+          Branch {i + 1}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="text-destructive"
+            aria-label={`Remove branch ${i + 1}`}
+            disabled={n === 1}
+            onClick={() => run(removeBranch(text, name, i))}
+          >
+            <Trash2 /> Remove
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// A Map: the list it runs over, and how many items run at once. Its flow is built on the canvas below the workflow.
+function MapFields({ state, set }: { state: State; set: (patch: Record<string, unknown>) => string | void }) {
+  return (
+    <>
+      <CommitInput
+        id="insp-items"
+        label="Items path"
+        mono
+        value={typeof state.ItemsPath === "string" ? state.ItemsPath : ""}
+        placeholder="$"
+        hint="Where the list is in the input. Empty is the whole input."
+        onCommit={(v) => {
+          const p = parsePathField(v);
+          if ("error" in p) return p.error;
+          return set({ ItemsPath: p.value ?? undefined });
+        }}
+      />
+      <CommitInput
+        id="insp-concurrency"
+        label="Items at once"
+        value={typeof state.MaxConcurrency === "number" ? String(state.MaxConcurrency) : ""}
+        hint="0 or empty runs as many as it can."
+        onCommit={(v) => {
+          const t = v.trim();
+          if (!t) return set({ MaxConcurrency: undefined });
+          return /^\d+$/.test(t) ? set({ MaxConcurrency: Number(t) }) : "A whole number, 0 or more";
         }}
       />
     </>

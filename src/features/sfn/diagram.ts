@@ -7,6 +7,7 @@ export type DNode = {
   kind: string; // a state's Type, or "Start"
   detail?: string; // what a Task calls, how long a Wait waits…
   end?: boolean; // a state that ends the workflow with End: true
+  service?: string; // the console service a Task calls (lambda, sqs…), for its icon
 };
 export type DEdge = {
   id: string;
@@ -15,7 +16,8 @@ export type DEdge = {
   kind: "next" | "choice" | "default" | "catch" | "start";
   label?: string;
 };
-export type Diagram = { title: string; nodes: DNode[]; edges: DEdge[]; startAt: string };
+// `scope` is where the flow lives in the definition: the keys from its root ([] for the machine itself).
+export type Diagram = { title: string; nodes: DNode[]; edges: DEdge[]; startAt: string; scope: (string | number)[] };
 
 type State = Record<string, unknown> & { Type?: string };
 type Scope = { StartAt?: unknown; States?: unknown };
@@ -50,6 +52,23 @@ export function conditionLabel(rule: unknown): string {
   return body.trim();
 }
 
+const INTEGRATION_SERVICE: Record<string, string> = {
+  lambda: "lambda",
+  sqs: "sqs",
+  sns: "sns",
+  dynamodb: "dynamodb",
+  events: "eventbridge",
+  states: "sfn",
+};
+// The service a Task calls, from its Resource: a service integration (arn:aws:states:::sqs:sendMessage) or a function ARN.
+function serviceOf(state: State): string | undefined {
+  if (state.Type !== "Task") return undefined;
+  const resource = str(state.Resource) ?? "";
+  if (/^arn:aws:lambda:/.test(resource)) return "lambda";
+  const m = /^arn:aws:states:::([a-z0-9]+):/.exec(resource);
+  return m ? INTEGRATION_SERVICE[m[1]!] : undefined;
+}
+
 function detailOf(state: State): string | undefined {
   switch (state.Type) {
     case "Task": {
@@ -80,13 +99,19 @@ function detailOf(state: State): string | undefined {
   }
 }
 
-function build(scope: Scope, title: string, out: Diagram[]) {
+function build(scope: Scope, title: string, out: Diagram[], path: (string | number)[] = []) {
   const states =
     scope.States && typeof scope.States === "object" && !Array.isArray(scope.States)
       ? (scope.States as Record<string, State>)
       : {};
   const startAt = str(scope.StartAt) ?? "";
-  const d: Diagram = { title, nodes: [{ id: START_ID, label: "Start", kind: "Start" }], edges: [], startAt };
+  const d: Diagram = {
+    title,
+    nodes: [{ id: START_ID, label: "Start", kind: "Start" }],
+    edges: [],
+    startAt,
+    scope: path,
+  };
   out.push(d);
   if (states[startAt]) d.edges.push({ id: `start>${startAt}`, from: START_ID, to: startAt, kind: "start" });
   const edge = (from: string, to: string | undefined, kind: DEdge["kind"], label?: string) => {
@@ -99,6 +124,7 @@ function build(scope: Scope, title: string, out: Diagram[]) {
       label: name,
       kind: String(state.Type ?? "?"),
       detail: detailOf(state),
+      ...(serviceOf(state) ? { service: serviceOf(state) } : {}),
       ...(state.End === true ? { end: true } : {}),
     });
     edge(name, str(state.Next), "next");
@@ -117,10 +143,12 @@ function build(scope: Scope, title: string, out: Diagram[]) {
     if (!state || typeof state !== "object") continue;
     if (Array.isArray(state.Branches))
       state.Branches.forEach((b, i) => {
-        if (b && typeof b === "object") build(b as Scope, `Branch ${i + 1} of “${name}”`, out);
+        if (b && typeof b === "object")
+          build(b as Scope, `Branch ${i + 1} of “${name}”`, out, [...path, "States", name, "Branches", i]);
       });
-    const inner = state.ItemProcessor ?? state.Iterator;
-    if (inner && typeof inner === "object") build(inner, `Iterator of “${name}”`, out);
+    const key = state.ItemProcessor ? "ItemProcessor" : "Iterator";
+    const inner = state[key];
+    if (inner && typeof inner === "object") build(inner, `Iterator of “${name}”`, out, [...path, "States", name, key]);
   }
 }
 

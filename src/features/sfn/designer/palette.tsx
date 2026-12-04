@@ -1,20 +1,34 @@
 "use client";
-import { ArrowRight, CircleCheck, CircleX, Clock, Cog, type LucideIcon } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleX, Clock, Cog, GitBranch, type LucideIcon, Repeat, Rows3 } from "lucide-react";
 
+import { serviceMeta } from "../../services";
 import { ACTIONS } from "./actions";
-import { KINDS } from "./model";
+import { KINDS, LOGIC } from "./model";
 
-const ICON: Record<string, LucideIcon> = { Pass: ArrowRight, Wait: Clock, Succeed: CircleCheck, Fail: CircleX };
+const ICON: Record<string, LucideIcon> = {
+  Pass: ArrowRight,
+  Wait: Clock,
+  Succeed: CircleCheck,
+  Fail: CircleX,
+  Choice: GitBranch,
+  Parallel: Rows3,
+  Map: Repeat,
+};
 
 type Tile = { id: string; label: string; sub?: string; hint: string; icon: LucideIcon };
 const FLOW: Tile[] = KINDS.map((k) => ({ id: k.kind, label: k.kind, hint: k.hint, icon: ICON[k.kind]! }));
+const LOGIC_TILES: Tile[] = LOGIC.map((k) => ({ id: k.kind, label: k.kind, hint: k.hint, icon: ICON[k.kind]! }));
 const ACTION_TILES: Tile[] = ACTIONS.map((a) => ({
   id: a.id,
   label: a.label,
   sub: a.service,
   hint: a.hint,
-  icon: Cog,
+  icon: serviceMeta(a.serviceId)?.icon ?? Cog,
 }));
+
+// The icon of a state to add, by its id: a kind of state, or an action (the icon of its service in the side bar).
+export const iconOf = (id: string): LucideIcon =>
+  [...FLOW, ...LOGIC_TILES, ...ACTION_TILES].find((t) => t.id === id)?.icon ?? Cog;
 
 // The states to add: flow states, and actions (a Task that calls a service). Drag one onto the canvas, or click one to
 // pick it up and then click a "+". `armed` is the id of the picked-up one.
@@ -28,7 +42,7 @@ export function Palette({
   /** A state is being dragged (true) or was let go (false): the "+" markers light up meanwhile. */
   onDrag: (dragging: boolean) => void;
 }) {
-  const name = [...FLOW, ...ACTION_TILES].find((t) => t.id === armed)?.label;
+  const name = [...FLOW, ...LOGIC_TILES, ...ACTION_TILES].find((t) => t.id === armed)?.label;
   const group = (title: string, tiles: Tile[]) => (
     <section aria-label={title} className="grid content-start gap-2">
       <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
@@ -69,6 +83,7 @@ export function Palette({
       className="grid content-start gap-4 rounded-lg border bg-card p-3 text-sm xl:self-start"
     >
       {group("Flow", FLOW)}
+      {group("Logic", LOGIC_TILES)}
       {group("Actions", ACTION_TILES)}
       <p className="text-xs text-muted-foreground" role="status">
         {armed

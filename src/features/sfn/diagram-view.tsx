@@ -16,6 +16,7 @@ import { useId, useMemo, useState } from "react";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 
 import { layout, NODE_H, NODE_W } from "../flow/graph";
+import { serviceMeta } from "../services";
 import type { InsertPoint } from "./designer/model";
 import { buildDiagrams, type DEdge, type Diagram, type DNode, type Path, pathThrough, START_ID } from "./diagram";
 import type { StateRun } from "./history";
@@ -68,7 +69,7 @@ export function DefinitionDiagram({
   onSelect?: (name: string) => void;
   /** Names of states that have a problem: outlined in red. */
   problems?: ReadonlySet<string>;
-  /** Makes the first diagram (the machine itself, not a branch) a canvas to build on. */
+  /** Makes every diagram, the branches and iterators too, a canvas to build on. */
   editing?: Editing;
 }) {
   const diagrams = useMemo(() => buildDiagrams(definition), [definition]);
@@ -88,7 +89,7 @@ export function DefinitionDiagram({
           selected={selected}
           onSelect={onSelect}
           problems={problems}
-          editing={i === 0 ? editing : undefined}
+          editing={editing}
         />
       ))}
     </div>
@@ -130,7 +131,7 @@ function OneDiagram({
             key: e.id,
             x: e.mid.x,
             y: e.mid.y,
-            at: { after: e.from, before: e.to },
+            at: { after: e.from, before: e.to, scope: diagram.scope },
             name:
               e.kind === "start"
                 ? `Insert a state at the start, before ${label(e.to)}`
@@ -143,7 +144,7 @@ function OneDiagram({
             key: `end-${n.id}`,
             x: n.x + NODE_W / 2,
             y: n.y + NODE_H + 30,
-            at: { after: n.id },
+            at: { after: n.id, scope: diagram.scope },
             name: `Insert a state after ${n.label}`,
             from: { x: n.x + NODE_W / 2, y: n.y + NODE_H },
           })),
@@ -294,7 +295,7 @@ function StateBox({
   problem: boolean;
   onSelect?: (name: string) => void;
 }) {
-  const Icon = ICON[node.kind] ?? Cog;
+  const Icon = (node.service ? serviceMeta(node.service)?.icon : undefined) ?? ICON[node.kind] ?? Cog;
   const look = status ? STATE_LOOK[status] : undefined;
   const stroke = problem ? "stroke-destructive" : selected ? "stroke-primary" : look ? look.stroke : "stroke-border";
   const interactive = onSelect

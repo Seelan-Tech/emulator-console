@@ -262,3 +262,130 @@ test("a path field: empty clears, null discards, and anything else starts with $
   assert.ok("error" in parsePathField("a.b"));
   assert.ok("error" in parsePathField("$a"));
 });
+
+// ---- logic: Choice, Parallel, Map, and flows inside them ---------------------------------------------------------
+
+import { addBranch, removeBranch, stateInfo } from "./model";
+
+const lineAB = def({
+  StartAt: "A",
+  States: { A: { Type: "Pass", Next: "B" }, B: { Type: "Pass", End: true } },
+});
+
+test("a Choice goes on a line with a rule and two branches that rejoin it", () => {
+  const out = ok(insertState(lineAB, { after: "A", before: "B" }, "Choice"));
+  assert.deepEqual(keys(out), ["A", "Choice", "Then", "Else", "B"]);
+  assert.equal(out.States.A!.Next, "Choice");
+  assert.deepEqual(out.States.Choice, {
+    Type: "Choice",
+    Choices: [{ Variable: "$.value", StringEquals: "yes", Next: "Then" }],
+    Default: "Else",
+  });
+  assert.deepEqual(out.States.Then, { Type: "Pass", Next: "B" });
+  assert.deepEqual(out.States.Else, { Type: "Pass", Next: "B" });
+});
+
+test("a Choice after the last state ends in both branches, and one at the start rejoins the first state", () => {
+  const end = ok(insertState(lineAB, { after: "B" }, "Choice"));
+  assert.equal(end.States.B!.Next, "Choice");
+  assert.deepEqual(end.States.Then, { Type: "Pass", End: true });
+  assert.ok(!("End" in end.States.Choice!) && !("Next" in end.States.Choice!));
+  const start = ok(insertState(lineAB, { after: START_ID, before: "A" }, "Choice"));
+  assert.equal(start.StartAt, "Choice");
+  assert.deepEqual(start.States.Else, { Type: "Pass", Next: "A" });
+});
+
+test("a Parallel is made with two flows and a Map with the flow it repeats, named apart from every other state", () => {
+  const p = ok(insertState(lineAB, { after: "A", before: "B" }, "Parallel"));
+  assert.deepEqual(p.States.Parallel, {
+    Type: "Parallel",
+    Next: "B",
+    Branches: [
+      { StartAt: "Branch 1", States: { "Branch 1": { Type: "Pass", End: true } } },
+      { StartAt: "Branch 2", States: { "Branch 2": { Type: "Pass", End: true } } },
+    ],
+  });
+  const m = ok(
+    insertState(
+      def({ StartAt: "Process item", States: { "Process item": { Type: "Pass", End: true } } }),
+      { after: "Process item" },
+      "Map",
+    ),
+  );
+  const map = m.States.Map as { ItemProcessor: { StartAt: string }; ItemsPath: string };
+  assert.equal(map.ItemsPath, "$.items");
+  assert.equal(map.ItemProcessor.StartAt, "Process item 2");
+});
+
+const nestedText = def({
+  StartAt: "P",
+  States: {
+    P: {
+      Type: "Parallel",
+      Next: "Done",
+      Branches: [
+        { StartAt: "X", States: { X: { Type: "Pass", Next: "Y" }, Y: { Type: "Pass", End: true } } },
+        { StartAt: "Z", States: { Z: { Type: "Pass", End: true } } },
+      ],
+    },
+    Done: { Type: "Succeed" },
+  },
+});
+const branch = (r: { States: Record<string, Record<string, unknown>> }, i: number) =>
+  (r.States.P!.Branches as { StartAt: string; States: Record<string, Record<string, unknown>> }[])[i]!;
+
+test("a state is added inside a branch, at its start and after its last state, and names stay unique across flows", () => {
+  const scope = ["States", "P", "Branches", 0];
+  const mid = ok(insertState(nestedText, { after: "X", before: "Y", scope }, "Wait"));
+  assert.deepEqual(Object.keys(branch(mid, 0).States), ["X", "Wait", "Y"]);
+  assert.equal(branch(mid, 0).States.X!.Next, "Wait");
+  const start = ok(insertState(nestedText, { after: START_ID, before: "X", scope }, "Pass"));
+  assert.equal(branch(start, 0).StartAt, "Pass");
+  const clash = ok(insertState(nestedText, { after: "Z", scope: ["States", "P", "Branches", 1] }, "Pass"));
+  assert.deepEqual(Object.keys(branch(clash, 1).States), ["Z", "Pass"]);
+  // "Pass" already exists in the other flow: the next one is "Pass 2"
+  const again = ok(insertState(JSON.stringify(start), { after: "Z", scope: ["States", "P", "Branches", 1] }, "Pass"));
+  assert.deepEqual(Object.keys(branch(again, 1).States), ["Z", "Pass 2"]);
+  assert.match(
+    err(insertState(nestedText, { after: "X", before: "Y", scope: ["States", "Nope"] }, "Pass")),
+    /not there/,
+  );
+});
+
+test("rename, delete and next work on a state inside a branch, and the name must be free in the whole machine", () => {
+  const renamed = ok(renameState(nestedText, "X", "First"));
+  assert.equal(branch(renamed, 0).StartAt, "First");
+  assert.equal(branch(renamed, 0).States.First!.Next, "Y");
+  assert.match(err(renameState(nestedText, "X", "Done")), /already a state called/);
+  assert.match(err(renameState(nestedText, "X", "Z")), /already a state called/);
+  const deleted = ok(deleteState(nestedText, "X"));
+  assert.equal(branch(deleted, 0).StartAt, "Y");
+  assert.match(err(deleteState(nestedText, "Z")), /at least one state/);
+  const changed = ok(setNext(nestedText, "X", null));
+  assert.deepEqual(branch(changed, 0).States.X, { Type: "Pass", End: true });
+  const patched = ok(updateState(nestedText, "Z", { Comment: "c" }));
+  assert.equal(branch(patched, 1).States.Z!.Comment, "c");
+  assert.deepEqual(stateInfo(nestedText, "Y")?.siblings, ["X"]);
+  assert.equal(stateInfo(nestedText, "Nope"), undefined);
+});
+
+test("a branch is added with a fresh name, and removed unless it is the only one", () => {
+  const more = ok(addBranch(nestedText, "P"));
+  assert.equal((more.States.P!.Branches as unknown[]).length, 3);
+  assert.deepEqual(Object.keys(branch(more, 2).States), ["Branch 3"]);
+  const fewer = ok(removeBranch(nestedText, "P", 0));
+  assert.deepEqual(Object.keys(branch(fewer, 0).States), ["Z"]);
+  assert.match(err(removeBranch(fewer && JSON.stringify(fewer), "P", 0)), /at least one branch/);
+  assert.match(err(addBranch(lineAB, "A")), /not a Parallel/);
+});
+
+test("a Choice with rules cannot be deleted; without them it joins up to its default", () => {
+  const withChoice = ok(insertState(lineAB, { after: "A", before: "B" }, "Choice"));
+  assert.match(err(deleteState(JSON.stringify(withChoice), "Choice")), /remove its rules first/);
+  const noRules = {
+    ...withChoice,
+    States: { ...withChoice.States, Choice: { Type: "Choice", Choices: [], Default: "B" } },
+  };
+  const gone = ok(deleteState(JSON.stringify(noRules), "Choice"));
+  assert.equal(gone.States.A!.Next, "B");
+});

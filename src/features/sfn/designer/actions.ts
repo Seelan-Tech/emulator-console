@@ -11,6 +11,8 @@ export type Action = {
   id: string;
   label: string;
   service: string;
+  /** The id of the service in the console (its icon in the side bar, so an action looks like the screen it belongs to). */
+  serviceId: string;
   hint: string;
   resource: string;
   /** The IAM action the state machine's role needs to make the call. */
@@ -25,6 +27,7 @@ export const ACTIONS: Action[] = [
     id: "lambda-invoke",
     label: "Invoke function",
     service: "Lambda",
+    serviceId: "lambda",
     hint: "Runs a Lambda function and waits for its result",
     resource: "arn:aws:states:::lambda:invoke",
     iam: "lambda:InvokeFunction",
@@ -35,6 +38,7 @@ export const ACTIONS: Action[] = [
     id: "sqs-send",
     label: "Send message",
     service: "SQS",
+    serviceId: "sqs",
     hint: "Puts a message on a queue",
     resource: "arn:aws:states:::sqs:sendMessage",
     iam: "sqs:SendMessage",
@@ -45,6 +49,7 @@ export const ACTIONS: Action[] = [
     id: "sns-publish",
     label: "Publish message",
     service: "SNS",
+    serviceId: "sns",
     hint: "Publishes a message to a topic",
     resource: "arn:aws:states:::sns:publish",
     iam: "sns:Publish",
@@ -55,6 +60,7 @@ export const ACTIONS: Action[] = [
     id: "dynamodb-get",
     label: "Get item",
     service: "DynamoDB",
+    serviceId: "dynamodb",
     hint: "Reads an item from a table by its key",
     resource: "arn:aws:states:::dynamodb:getItem",
     iam: "dynamodb:GetItem",
@@ -68,6 +74,7 @@ export const ACTIONS: Action[] = [
     id: "dynamodb-put",
     label: "Put item",
     service: "DynamoDB",
+    serviceId: "dynamodb",
     hint: "Writes an item to a table",
     resource: "arn:aws:states:::dynamodb:putItem",
     iam: "dynamodb:PutItem",
@@ -81,6 +88,7 @@ export const ACTIONS: Action[] = [
     id: "events-put",
     label: "Put events",
     service: "EventBridge",
+    serviceId: "eventbridge",
     hint: "Sends events to an event bus",
     resource: "arn:aws:states:::events:putEvents",
     iam: "events:PutEvents",
@@ -93,6 +101,7 @@ export const ACTIONS: Action[] = [
     id: "sfn-start",
     label: "Start execution",
     service: "Step Functions",
+    serviceId: "sfn",
     hint: "Starts another state machine",
     resource: "arn:aws:states:::states:startExecution",
     iam: "states:StartExecution",
@@ -146,20 +155,33 @@ export type Need = { state: string; action: string; resource: string };
 // What the machine's role must be allowed for the actions it uses, from the definition text: the IAM action and the
 // resource the call is about (the picked function, queue, topic, table, or any resource when none is picked).
 export function needs(text: string): Need[] {
-  let def: { States?: Record<string, { Type?: unknown; Resource?: unknown; Parameters?: unknown }> };
+  type St = { Type?: unknown; Resource?: unknown; Parameters?: unknown; Branches?: unknown };
+  type Flow = { States?: Record<string, St>; ItemProcessor?: unknown; Iterator?: unknown };
+  let def: Flow;
   try {
-    def = JSON.parse(text) as typeof def;
+    def = JSON.parse(text) as Flow;
   } catch {
     return [];
   }
   const out: Need[] = [];
-  for (const [state, s] of Object.entries(def?.States ?? {})) {
-    const a = actionOf(s);
-    if (!a) continue;
-    const pick = a.fields.find((f): f is Extract<ActionField, { pick: PickerKind }> => "pick" in f);
-    const v = pick ? fieldValue(s, pick.key) : undefined;
-    out.push({ state, action: a.iam, resource: typeof v === "string" && v ? v : "*" });
-  }
+  // the machine's own states, then those inside each Parallel and Map
+  const walk = (flow: Flow | undefined) => {
+    for (const [state, s] of Object.entries(flow?.States ?? {})) {
+      const a = actionOf(s);
+      if (a) {
+        const pick = a.fields.find((f): f is Extract<ActionField, { pick: PickerKind }> => "pick" in f);
+        const v = pick ? fieldValue(s, pick.key) : undefined;
+        out.push({ state, action: a.iam, resource: typeof v === "string" && v ? v : "*" });
+      }
+      for (const inner of [
+        ...(Array.isArray(s?.Branches) ? (s.Branches as Flow[]) : []),
+        (s as Flow).ItemProcessor,
+        (s as Flow).Iterator,
+      ])
+        if (inner && typeof inner === "object") walk(inner);
+    }
+  };
+  walk(def);
   return out;
 }
 
