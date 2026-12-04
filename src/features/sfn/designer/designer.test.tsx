@@ -13,10 +13,20 @@ vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }))
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // CodeMirror cannot be laid out by jsdom; a textarea stands in for it.
 vi.mock("@uiw/react-codemirror", () => ({
-  default: ({ value, onChange, ...p }: { value: string; onChange?: (v: string) => void }) => (
-    <textarea aria-label="editor" value={value} onChange={(e) => onChange?.(e.target.value)} {...p} />
-  ),
-  EditorView: { contentAttributes: { of: () => [] } },
+  default: ({
+    value,
+    onChange,
+    extensions,
+  }: {
+    value: string;
+    onChange?: (v: string) => void;
+    extensions?: unknown[];
+  }) => {
+    const label = (extensions as { __label?: string }[] | undefined)?.find((e) => e && "__label" in e)?.__label;
+    return <textarea aria-label={label ?? "editor"} value={value} onChange={(e) => onChange?.(e.target.value)} />;
+  },
+  EditorView: { contentAttributes: { of: (a: Record<string, string>) => ({ __label: a["aria-label"] }) } },
+  ViewPlugin: { fromClass: () => ({}) },
 }));
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -79,15 +89,20 @@ const toCode = async () => userEvent.click(await screen.findByRole("tab", { name
 const toConfig = async () => userEvent.click(await screen.findByRole("tab", { name: "Config" }));
 
 describe("Designer, an existing machine", () => {
-  test("opens on the Design view: the states drawn, and a state's definition on a click", async () => {
+  test("opens on the Design view: the states drawn, and a picked state's settings and definition", async () => {
     routes();
     renderApp(<Designer machine="orders" />);
     const a = await screen.findByRole("button", { name: /^A Pass/ });
-    expect(screen.getByText(/Select a state to see its definition/)).toBeInTheDocument();
+    expect(screen.getByText(/Select a state to change it/)).toBeInTheDocument();
     await userEvent.click(a);
     const panel = screen.getByRole("complementary", { name: "State" });
-    expect(panel).toHaveTextContent('"Type": "Pass"');
-    expect(panel).toHaveTextContent('"Next": "B"');
+    expect(within(panel).getByRole("heading", { name: "A" })).toBeInTheDocument();
+    expect(within(panel).getByLabelText("State name")).toHaveValue("A");
+    expect(within(panel).getByLabelText("Next state")).toHaveValue("B");
+    await userEvent.click(within(panel).getByRole("tab", { name: "Definition" }));
+    expect(within(panel).getByRole("textbox", { name: "State definition" })).toHaveValue(
+      JSON.stringify({ Type: "Pass", Next: "B" }, null, 2),
+    );
     expect(a).toHaveAttribute("aria-pressed", "true");
   });
 

@@ -30,6 +30,8 @@ export function StartDialog(props: {
   definition: string;
   role?: string;
   roleTrust: boolean | undefined;
+  /** Called with the execution once started, instead of going to its page (the designer shows the run in place). */
+  onStarted?: (execution: { name: string; arn: string }) => void;
 }) {
   const router = useRouter();
   const { tid } = useTarget();
@@ -64,9 +66,10 @@ export function StartDialog(props: {
               (r) => {
                 toast.success("Execution started");
                 props.onOpenChange(false);
+                const started = name || r.executionArn.split(":").pop()!;
+                if (props.onStarted) return props.onStarted({ name: started, arn: r.executionArn });
                 // straight to the execution, which shows its states as they happen
-                const started = name || r.executionArn.split(":").pop();
-                router.push(`/t/${tid}/sfn/${encodeURIComponent(props.machine)}/${encodeURIComponent(started!)}`);
+                router.push(`/t/${tid}/sfn/${encodeURIComponent(props.machine)}/${encodeURIComponent(started)}`);
               },
               () => {},
             );

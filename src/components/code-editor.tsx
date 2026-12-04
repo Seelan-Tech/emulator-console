@@ -17,9 +17,45 @@ import { beautifyJson } from "@/lib/json";
 // The editor's text area has no label of its own: give it one (screen readers announce an unnamed input as just "edit").
 const CodeMirror = dynamic(
   async () => {
-    const { default: Base, EditorView } = await import("@uiw/react-codemirror");
-    return function LabelledEditor({ label, extensions = [], ...props }: ReactCodeMirrorProps & { label: string }) {
-      return <Base {...props} extensions={[...extensions, EditorView.contentAttributes.of({ "aria-label": label })]} />;
+    const { default: Base, EditorView, ViewPlugin } = await import("@uiw/react-codemirror");
+    // A box that scrolls must be reachable from the keyboard: it takes a tab stop only while its content overflows.
+    const reachable = ViewPlugin.fromClass(
+      class {
+        constructor(view: InstanceType<typeof EditorView>) {
+          this.sync(view);
+        }
+        update(u: { view: InstanceType<typeof EditorView> }) {
+          this.sync(u.view);
+        }
+        sync(view: InstanceType<typeof EditorView>) {
+          view.requestMeasure({
+            read: (v) =>
+              v.scrollDOM.scrollHeight > v.scrollDOM.clientHeight || v.scrollDOM.scrollWidth > v.scrollDOM.clientWidth,
+            write: (overflows, v) => {
+              if (overflows) v.scrollDOM.tabIndex = 0;
+              else v.scrollDOM.removeAttribute("tabindex");
+            },
+          });
+        }
+      },
+    );
+    return function LabelledEditor({
+      label,
+      wrap,
+      extensions = [],
+      ...props
+    }: ReactCodeMirrorProps & { label: string; wrap: boolean }) {
+      return (
+        <Base
+          {...props}
+          extensions={[
+            ...extensions,
+            EditorView.contentAttributes.of({ "aria-label": label }),
+            reachable,
+            ...(wrap ? [EditorView.lineWrapping] : []),
+          ]}
+        />
+      );
     };
   },
   { ssr: false, loading: () => <Skeleton className="h-40 w-full" /> },
@@ -45,6 +81,7 @@ export function CodeEditor({
   readOnly = false,
   beautify = true,
   label = "Code editor",
+  wrap = false,
   className,
 }: {
   value: string;
@@ -56,6 +93,8 @@ export function CodeEditor({
   beautify?: boolean;
   /** What the editor holds, for screen readers (the visible label is elsewhere on the page). */
   label?: string;
+  /** Wrap long lines instead of scrolling sideways (for a narrow panel). */
+  wrap?: boolean;
   className?: string;
 }) {
   const { resolvedTheme } = useTheme();
@@ -91,6 +130,7 @@ export function CodeEditor({
       )}
       <CodeMirror
         label={label}
+        wrap={wrap}
         value={value}
         onChange={onChange}
         height={height}

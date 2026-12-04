@@ -36,10 +36,12 @@ test("the designer: create from a template, edit in the Code view with the emula
       { key: "env", value: "test" },
     ]);
 
-    // an existing machine opens on the Design view: a state is picked to see its definition
+    // an existing machine opens on the Design view: a state is picked to see its settings and its definition
     await expect(page.getByTestId("sfn-diagram")).toContainText("Hello");
     await page.getByRole("button", { name: /^Hello Pass/ }).click();
-    await expect(page.getByRole("complementary", { name: "State" })).toContainText('"Type": "Pass"');
+    await expect(page.getByLabel("State name")).toHaveValue("Hello");
+    await page.getByRole("tab", { name: "Definition" }).click();
+    await expect(page.getByRole("complementary", { name: "State", exact: true })).toContainText('"Type": "Pass"');
 
     // Code: break it. The emulator's diagnostic names the problem, the state and the line.
     await page.getByRole("tab", { name: "Code" }).click();

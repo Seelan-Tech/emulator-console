@@ -1,0 +1,7 @@
+# Debian has fixed these, but node:24-slim has not been rebuilt with the fixes yet, and the Image scan fails on them.
+# They are accepted until 2026-12-15 so a release does not need a patched image: after that date the scan fails again,
+# which is the reminder to look. The daily "Base image watch" workflow (scripts/check-base-image.sh) opens an issue
+# once the base image has all three: delete these lines then.
+CVE-2025-6020 exp:2026-12-15
+CVE-2026-124851 exp:2026-12-15
+CVE-2026-85091 exp:2026-12-15

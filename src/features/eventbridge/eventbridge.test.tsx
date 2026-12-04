@@ -13,6 +13,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@uiw/react-codemirror", () => ({
   default: ({ value }: { value: string }) => <textarea aria-label="editor" value={value} readOnly />,
   EditorView: { contentAttributes: { of: () => [] } },
+  ViewPlugin: { fromClass: () => ({}) },
 }));
 afterEach(() => vi.unstubAllGlobals());
 
