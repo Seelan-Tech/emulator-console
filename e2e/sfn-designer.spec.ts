@@ -1,6 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
-
-import { expect, test, uniq } from "./fixtures";
+import { axe, expect, test, uniq } from "./fixtures";
 
 test("the designer: create from a template, edit in the Code view with the emulator's diagnostics, save, Config, a version and an alias", async ({
   page,
@@ -93,9 +91,7 @@ test("the designer: create from a template, edit in the Code view with the emula
       await expect(page.getByRole("tabpanel")).toBeVisible();
       for (const scheme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: scheme });
-        const found = (
-          await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
-        ).violations
+        const found = (await (await axe(page)).analyze()).violations
           .filter((v) => v.impact === "serious" || v.impact === "critical")
           .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
         expect(found, `${view} ${scheme}`).toEqual([]);

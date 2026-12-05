@@ -3,6 +3,15 @@ import type { Page } from "@playwright/test";
 import { makeZip } from "../src/features/lambda/zip";
 import { expect, expectToast, test, uniq } from "./fixtures";
 
+// The emulator marks a function as updating a moment after an update call returns, and refuses an invoke until it is
+// active again, so the page can still say "Active" while the function is not. An invoke has no effect, so it is made
+// again until it gives the answer expected.
+const invoked = (page: Page, expected: () => Promise<void>) =>
+  expect(async () => {
+    await page.getByRole("button", { name: "Invoke" }).click();
+    await expected();
+  }).toPass({ timeout: 60_000 });
+
 const setEditor = async (page: Page, nth: number, text: string) => {
   const ed = page.locator(".cm-content").nth(nth);
   await ed.click();
@@ -51,10 +60,11 @@ test("Lambda: create, invoke with logs, update code, handled error, saved events
 
     // invoke the starter template
     await setEditor(page, 0, '{"who":"e2e"}');
-    await page.getByRole("button", { name: "Invoke" }).click();
-    await expect(page.getByTestId("invoke-result").getByText("HTTP 200")).toBeVisible();
-    await expect(page.getByTestId("invoke-result")).toContainText('"who": "e2e"');
-    await expect(page.getByTestId("invoke-log")).toContainText("event:");
+    await invoked(page, async () => {
+      await expect(page.getByTestId("invoke-result").getByText("HTTP 200")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByTestId("invoke-result")).toContainText('"who": "e2e"');
+      await expect(page.getByTestId("invoke-log")).toContainText("event:");
+    });
 
     // update the code through the UI, then invoke again
     await page.getByRole("tab", { name: "Code" }).click();
@@ -63,9 +73,10 @@ test("Lambda: create, invoke with logs, update code, handled error, saved events
     await expectToast(page, "Code updated");
     await page.getByRole("tab", { name: "Invoke" }).click();
     await expect(page.getByTestId("fn-state")).toHaveText("Active", { timeout: 45_000 });
-    await page.getByRole("button", { name: "Invoke" }).click();
-    await expect(page.getByTestId("invoke-result")).toContainText('"version": 2');
-    await expect(page.getByTestId("invoke-log")).toContainText("v2");
+    await invoked(page, async () => {
+      await expect(page.getByTestId("invoke-result")).toContainText('"version": 2', { timeout: 5_000 });
+      await expect(page.getByTestId("invoke-log")).toContainText("v2");
+    });
 
     // a function that raises: HTTP 200 with a FunctionError badge and the traceback in the response
     await page.getByRole("tab", { name: "Code" }).click();
@@ -74,9 +85,10 @@ test("Lambda: create, invoke with logs, update code, handled error, saved events
     await expectToast(page, "Code updated");
     await page.getByRole("tab", { name: "Invoke" }).click();
     await expect(page.getByTestId("fn-state")).toHaveText("Active", { timeout: 45_000 });
-    await page.getByRole("button", { name: "Invoke" }).click();
-    await expect(page.getByTestId("invoke-result").getByText("Unhandled")).toBeVisible();
-    await expect(page.getByTestId("invoke-result")).toContainText("boom");
+    await invoked(page, async () => {
+      await expect(page.getByTestId("invoke-result").getByText("Unhandled")).toBeVisible({ timeout: 5_000 });
+      await expect(page.getByTestId("invoke-result")).toContainText("boom");
+    });
 
     // saved test events survive a reload
     page.once("dialog", (d) => d.accept("my event"));

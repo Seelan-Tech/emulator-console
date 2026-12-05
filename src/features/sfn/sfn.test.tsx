@@ -55,6 +55,30 @@ describe("StateMachines", () => {
     expect(asked).toHaveLength(1);
   });
 
+  test("a deleted machine is gone at once, even while the emulator still lists it", async () => {
+    // the emulator deletes a machine a moment after it says so, and lists it until then
+    const fetch = mockFetch([
+      ["/sfn/ListStateMachines", opOk({ stateMachines: [{ name: "orders", stateMachineArn: ARN("orders") }] })],
+      ["/sfn/ListExecutions", opOk({ executions: [] })],
+      ["/sfn/DeleteStateMachine", opOk({})],
+    ]);
+    renderApp(<StateMachines />);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete state machine orders" }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Confirmation"), "orders");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "orders" })).toBeNull());
+    expect(await screen.findByText("No state machines yet")).toBeInTheDocument();
+    expect(
+      callInfo(
+        fetch,
+        fetch.mock.calls.findIndex((_, i) => callInfo(fetch, i).url.includes("DeleteStateMachine")),
+      ).body,
+    ).toEqual({
+      stateMachineArn: ARN("orders"),
+    });
+  });
+
   test("with no machines it says what to do", async () => {
     mockFetch([["/sfn/ListStateMachines", opOk({ stateMachines: [] })]]);
     renderApp(<StateMachines />);
