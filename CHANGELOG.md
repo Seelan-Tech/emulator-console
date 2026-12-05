@@ -29,6 +29,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- A state machine you delete leaves the Step Functions list at once. The emulator lists a deleted machine for a moment, and on a slow machine the list stayed stale until it was reloaded.
 - Step Functions `TestState` (from **All operations** or the designer) reaches the emulator: the SDK sent it to a `sync-` prefixed host, which does not exist, and it failed with `ENOTFOUND`.
 
 ## [0.4.0] - 2026-11-26

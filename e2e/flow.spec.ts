@@ -1,7 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
-
 import { makeZip } from "../src/features/lambda/zip";
-import { expect, test, uniq } from "./fixtures";
+import { axe, expect, test, uniq } from "./fixtures";
 
 test("the message flow shows who delivers to whom, what is missing a permission and dead-letter queues", async ({
   page,
@@ -72,9 +70,7 @@ test("the message flow shows who delivers to whom, what is missing a permission 
     // coloured lines and labels on a drawn diagram stay readable in both themes
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      const found = (
-        await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
-      ).violations
+      const found = (await (await axe(page)).analyze()).violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
         .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
       expect(found, scheme).toEqual([]);
@@ -221,9 +217,7 @@ test("the message flow draws a bus's rules to their targets, named after the rul
     await expect(page.getByTestId("flow-card").filter({ hasText: names.bus })).toBeVisible();
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
-      const found = (
-        await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()
-      ).violations
+      const found = (await (await axe(page)).analyze()).violations
         .filter((v) => v.impact === "serious" || v.impact === "critical")
         .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
       expect(found, scheme).toEqual([]);

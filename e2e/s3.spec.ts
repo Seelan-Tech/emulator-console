@@ -19,8 +19,12 @@ test("S3: create bucket, upload, preview, folders, bulk delete, typed-confirm bu
     await expect(page.getByTestId("recorder-count")).toHaveText("1 step");
 
     // open it; URL-driven
-    await page.getByRole("link", { name: bucket }).click();
-    await expect(page).toHaveURL(new RegExp(`/s3/${bucket}$`));
+    // (a click right after the list was updated is now and then lost, so it is made again until the page opens)
+    const opened = new RegExp(`/s3/${bucket}$`);
+    await expect(async () => {
+      if (!opened.test(page.url())) await page.getByRole("link", { name: bucket }).click();
+      await expect(page).toHaveURL(opened, { timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(page.getByText("This folder is empty")).toBeVisible();
 
     // upload a text file and a binary file

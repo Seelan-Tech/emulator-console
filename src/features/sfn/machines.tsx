@@ -1,5 +1,5 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PencilRuler, Plus, Trash2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -75,8 +75,18 @@ export function StateMachines() {
     },
   });
   const del = useMutateOp("sfn", "DeleteStateMachine");
+  const qc = useQueryClient();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
+  // The emulator deletes a machine a moment after it says so, and lists it until then (longer on a busy machine). A
+  // machine that was deleted here is left out at once, and the list is read again a few times until it agrees.
+  const [gone, setGone] = useState<string[]>([]);
+  const rows = (machines.data ?? []).filter((m) => !gone.includes(m.stateMachineArn));
+  async function remove(m: Row) {
+    await del.mutateAsync({ stateMachineArn: m.stateMachineArn });
+    setGone((g) => [...g, m.stateMachineArn]);
+    for (const ms of [1500, 4000, 9000]) setTimeout(() => void qc.invalidateQueries({ queryKey: [tid, "sfn"] }), ms);
+  }
 
   return (
     <div className="mx-auto w-full max-w-5xl p-6">
@@ -106,7 +116,7 @@ export function StateMachines() {
         <p className="text-sm text-destructive" role="alert">
           {machines.error.message}
         </p>
-      ) : machines.data!.length === 0 ? (
+      ) : rows.length === 0 ? (
         <EmptyState
           icon={<Workflow />}
           title="No state machines yet"
@@ -129,7 +139,7 @@ export function StateMachines() {
             </TR>
           </THead>
           <TBody>
-            {machines.data!.map((m) => (
+            {rows.map((m) => (
               <TR key={m.stateMachineArn}>
                 <TD>
                   <Link
@@ -167,7 +177,7 @@ export function StateMachines() {
         title={`Delete state machine “${deleting?.name ?? ""}”?`}
         description="Running executions are stopped."
         typeToConfirm={deleting?.name}
-        onConfirm={() => del.mutateAsync({ stateMachineArn: deleting!.stateMachineArn })}
+        onConfirm={() => remove(deleting!)}
       />
     </div>
   );

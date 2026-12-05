@@ -34,6 +34,10 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       await call("s3", "DeleteBucket", { Bucket: b });
     }
     for (const t of mine((await call<{ TableNames?: string[] }>("dynamodb", "ListTables"))?.TableNames)) {
+      // a table that is already being deleted is not a leak: the emulator finishes it on its own
+      const status = (await call<{ Table?: { TableStatus?: string } }>("dynamodb", "DescribeTable", { TableName: t }))
+        ?.Table?.TableStatus;
+      if (status === "DELETING") continue;
       leaks.push(`dynamodb table ${t}`);
       for (let i = 0; i < 20 && (await call("dynamodb", "DeleteTable", { TableName: t })) === null; i++)
         await new Promise((r) => setTimeout(r, 500));

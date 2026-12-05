@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test as base } from "@playwright/test";
 
 type Target = { tid: string; base: string };
@@ -47,4 +48,11 @@ export async function deleteTableReliably(
       await new Promise((r) => setTimeout(r, 500));
     }
   }
+}
+
+// An accessibility scan (WCAG 2 A and AA). A toast that is still fading in or out has a colour that is neither its own
+// nor the page's, so a scan waits until the toasts are gone: they leave by themselves after a few seconds.
+export async function axe(page: Page) {
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 20_000 });
+  return new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
 }
