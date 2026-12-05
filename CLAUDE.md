@@ -33,7 +33,7 @@ export AWS_ENDPOINT_URL=https://127.0.0.1:9297 AWS_SHARED_CREDENTIALS_FILE=~/.aw
   AWS_EC2_METADATA_DISABLED=true AWS_DISABLE_HOST_PREFIX_INJECTION=true AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
 ```
 
-## Architecture (short; details in `README.md`)
+## Architecture (short; details in `docs/developer-guide.md`)
 
 Browser → Next.js app → AWS SDK v3 → emulator. The browser can't do SigV4 or trust the emulator's private CA, so the server holds credentials; they never reach the browser. All calls go through one generic runner, `POST /api/targets/:tid/:svc/:op` (`src/app/api/targets/[tid]/[svc]/[op]/route.ts` → `lib/execute.ts`: per-target concurrency cap + audit row), plus S3-only binary `_upload` / `_download`. `lib/aws.ts` is the service registry (static SDK loaders; to add a service add a `client-*` dependency, a loader and a registry entry). Targets resolve to a connection in `lib/targets.ts` (static encrypted keys, or `files` mode reading the emulator's own credentials + CA, re-read when they change).
 

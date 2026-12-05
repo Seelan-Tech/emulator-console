@@ -60,7 +60,7 @@ SQLite (the built-in `node:sqlite`), one file in `DATA_DIR`. `lib/db.ts` opens i
 | Table | Purpose |
 | --- | --- |
 | `targets` | emulator endpoints: `static` (key plus encrypted secret, optional CA) or `files`; `tls_servername`; the baseline fixture, `auto_replay`, `instance_fingerprint`, `restarted_at` and `restart_acknowledged_at` |
-| `fixtures` | replayable recipes: `steps jsonb` |
+| `fixtures` | replayable recipes: `steps` (JSON, stored as text) |
 | `fixture_runs` | per-step results (`ok`, `ms`, `attempts`, `error`; outputs are not stored) and the `trigger`, `manual` or `restart` |
 | `audit_log` | what was called: service, operation, `mutating`, outcome, duration, error. Inputs are never stored |
 
@@ -103,20 +103,20 @@ Docs are versioned by git tag: every release tag contains the guide as it was, a
 
 ## Releasing
 
-1. Make sure `main` is green, and move the `CHANGELOG.md` entries from "Unreleased" under the new version, and update the link definitions at the bottom (add the new version, and point `[Unreleased]` at it).
-2. Regenerate the dependency notices with `npm ci && npm run notices` and commit them if they changed.
-3. Set the version in `package.json`, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+1. Make sure `main` is green. On a release branch, move the `CHANGELOG.md` entries from "Unreleased" under the new version and update the link definitions at the bottom (add the new version, and point `[Unreleased]` at it).
+2. Set the version in `package.json` and the lockfile (`npm version X.Y.Z --no-git-tag-version`).
+3. Regenerate the dependency notices with `npm ci && npm run notices` and commit them if they changed. Merge the release pull request, then tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 4. The release workflow builds a multi-arch console image, pushes it to `ghcr.io/seelan-tech/emulator-console` and creates the GitHub release with generated notes. The emulator image is never published: it is built locally from AWS's signed package.
 
 ## Branch protection
 
-The rules for `main` live in `.github/rulesets/main.json`: changes go through a pull request, every CI check must pass on an up-to-date branch, history stays linear, and force-pushes and deletion are blocked. Repository admins can bypass through a pull request only. GitHub rulesets need a public repository (or a paid plan), so apply them once, as an admin, after the repository goes public:
+The rules for `main` live in `.github/rulesets/main.json`: changes go through a pull request, every CI check must pass on an up-to-date branch, history stays linear, and force-pushes and deletion are blocked. Repository admins can bypass through a pull request only. To apply them, as an admin:
 
 ```sh
 .github/rulesets/apply.sh
 ```
 
-Re-run it after changing the file. When a CI job is added or renamed, update the check names in `main.json` too.
+Run it again after changing the file. When a CI job is added or renamed, update the check names in `main.json` too.
 
 ## The base image and its security patches
 
