@@ -37,7 +37,8 @@ New behaviour needs tests: pure logic gets unit tests, API rules get integration
 1. Branch from `main`; keep a PR to one logical change.
 2. Use [Conventional Commits](https://www.conventionalcommits.org) for commit messages and the PR title (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`). Squash-merging keeps history readable.
 3. CI must be green before a change is merged (the `main` branch requires it). Fill in the PR template, including how you tested the change.
-4. Never commit secrets. `.env` is ignored; real credentials belong in your environment, not the repository.
+4. A change a user can see updates the guide in `docs/` (and the screenshots, with `npm run docs:screenshots`) and adds a line to `CHANGELOG.md` under Unreleased, in the same PR.
+5. Never commit secrets. `.env` is ignored; real credentials belong in your environment, not the repository.
 
 ## Reporting problems
 

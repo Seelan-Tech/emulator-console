@@ -1,6 +1,6 @@
 # Emulator Console user guide
 
-Emulator Console is a web app for operating the AWS Emulator: browse and edit S3, DynamoDB, SQS, Lambda, SNS, EventBridge, Step Functions and Secrets Manager, run any other operation from generated forms, record what you do as **fixtures**, and replay them when the emulator restarts and loses its state.
+Emulator Console is a web app for operating the AWS Emulator: browse and edit S3, DynamoDB, SQS, Lambda, SNS, EventBridge, Kinesis, Step Functions (with a designer to build state machines on a canvas) and Secrets Manager, see how they connect in a message flow diagram, run any other operation from generated forms, record what you do as **fixtures**, and replay them when the emulator restarts and loses its state.
 
 ![The target overview](images/overview.png#gh-light-mode-only)
 ![The target overview](images/overview-dark.png#gh-dark-mode-only)

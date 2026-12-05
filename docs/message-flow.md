@@ -1,8 +1,11 @@
 # Message flow
 
-Since 0.5.0. **Message flow**, at the top of a target's sidebar (or **Go to** in the [command palette](command-palette.md)), draws how messages move between the services you have: which topics deliver to which queues and functions, which queues trigger which functions, which queues are dead-letter queues of others, which rules send events from an event bus to what, and which [state machines](services/step-functions.md) call what.
+Since 0.5.0. **Message flow**, at the top of a target's sidebar (or **Go to** in the [command palette](command-palette.md)), draws how messages move between the services you have: which topics deliver to which queues and functions, which queues and Kinesis streams trigger which functions, which queues are dead-letter queues of others, which rules send events from an event bus to what, and which [state machines](services/step-functions.md) call what.
 
 ## Reading the diagram
+
+![The message flow of a target](images/flow.png#gh-light-mode-only)
+![The message flow of a target](images/flow-dark.png#gh-dark-mode-only)
 
 Columns run from sources on the left to consumers on the right. A box is a resource, and clicking it opens its screen. A line says what the connection does, in words as well as colour:
 
@@ -13,7 +16,7 @@ Columns run from sources on the left to consumers on the right. A box is a resou
 | **endpoint missing** (dashed red) | The subscription points at a queue or function that does not exist (or is in another region). |
 | **will not deliver** | An `http`, `https`, `email` or `sms` subscription. The emulator never confirms these. |
 | **pending confirmation** | A subscription that has not been confirmed. |
-| **triggers** | A Lambda event source mapping: the queue (or stream) invokes the function. A mapping that is not `Enabled` says so. |
+| **triggers** | A Lambda event source mapping: the queue or [Kinesis stream](services/kinesis.md) invokes the function. A mapping that reads a stream through a consumer is drawn from the stream and says **via consumer** and its name. A mapping that is not `Enabled` says so. |
 | **dead letters** (dashed grey) | The queue's redrive policy sends failed messages to this queue. |
 | a **Task state's name** (a [Step Functions](services/step-functions.md) state machine) | A line from a state machine to the queue, function, topic or table one of its Task states calls. **needs permission** means Step Functions cannot assume the machine's role, so every task fails; **endpoint missing** means the target does not exist. Otherwise it says **not checked**: whether the role's policy allows the call is not read (an execution that fails says it). A task whose target comes from its input has no line. |
 | a **rule's name** (an [EventBridge](services/eventbridge.md) rule) | A line from an event bus to one of the rule's targets. Its colour is the same delivery check as the target's **Delivery** column: green delivers, dashed amber needs permission, dashed red target missing, grey not checked (a target that is not a queue, function or topic). A rule that is switched off is grey and says **off**. The line itself is the rule's name, shortened; hover it for the full words, and the table below has them. |

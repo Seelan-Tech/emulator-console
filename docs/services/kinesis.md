@@ -1,6 +1,11 @@
 # Kinesis
 
+Since 0.5.0. **Kinesis** has its own screens: data streams, the records on them, their shards and consumers, and their settings.
+
 ## Streams
+
+![The Kinesis streams](../images/kinesis-streams.png#gh-light-mode-only)
+![The Kinesis streams](../images/kinesis-streams-dark.png#gh-dark-mode-only)
 
 **Kinesis** lists the data streams of a target with their **status**, **mode**, number of **shards**, **retention** and **consumers**. A stream that is still being created or changed (`creating`, `updating`) is read again every two seconds until it is `active`.
 
@@ -18,6 +23,9 @@ Opening a stream shows its **Overview** (mode, open shards, retention, consumers
 The ARN has a copy button, and streams are in the [command palette](../command-palette.md) too (**Kinesis stream**).
 
 ## Records
+
+![Putting and reading Kinesis records](../images/kinesis-records.png#gh-light-mode-only)
+![Putting and reading Kinesis records](../images/kinesis-records-dark.png#gh-dark-mode-only)
 
 **Put records** writes to the stream. Give a **Partition key** (it decides the shard) and the **Data**, as **Text**, **JSON** (checked before it is sent) or **Base64** (for bytes that are not text). A record is at most 1 MiB.
 
@@ -40,9 +48,15 @@ Each record shows its sequence number, partition key, arrival time and size, and
 
 ## Shards
 
+![The shards of a stream](../images/kinesis-shards.png#gh-light-mode-only)
+![The shards of a stream](../images/kinesis-shards-dark.png#gh-dark-mode-only)
+
 **Shards** lists every shard with its **state**, the part of the hash key space it covers (as a percentage, so a stream of four shards shows 0% – 25% and so on), its parent, and its first and last sequence number. After the shard count is changed the old shards stay, **closed**, with the shards that replaced them noted as **into …**: a closed shard keeps its records until they expire, and can still be read. Open shards are listed first.
 
 ## Consumers
+
+![The consumers of a stream](../images/kinesis-consumers.png#gh-light-mode-only)
+![The consumers of a stream](../images/kinesis-consumers-dark.png#gh-dark-mode-only)
 
 **Consumers** lists the enhanced fan-out consumers of the stream: each reads with its own throughput instead of sharing the read limit of the shards. **Register consumer** takes a name (letters, digits, `-`, `_` and `.`, up to 128 characters); a name that exists is refused. A consumer is `creating` for a moment and `active` after, and the list is read again until it settles. **Deregister** asks first, because anything that reads through the consumer stops receiving records. A Lambda event source mapping can read through a consumer, and [Message flow](../message-flow.md) draws it from the stream.
 
