@@ -65,7 +65,7 @@ The body is the operation's input exactly as the AWS SDK for JavaScript v3 expec
 Example:
 
 ```sh
-curl -b cookies.txt -H 'content-type: application/json' \
+curl -H 'content-type: application/json' \
   -d '{"Bucket":"demo-assets"}' \
   http://127.0.0.1:3000/api/targets/$TID/s3/CreateBucket
 ```

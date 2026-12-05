@@ -7,7 +7,7 @@ The console talks to the [AWS Emulator](https://docs.aws.amazon.com/emulator/lat
 The Dockerfile installs one exact release, set by a single line:
 
 ```dockerfile
-ARG EMULATOR_VERSION=1.0.385
+ARG EMULATOR_VERSION=1.0.1046
 ```
 
 It does not use AWS's `latest/` URL. AWS notes that fidelity fixes can change test results, so an image rebuilt on a new day must not quietly behave differently. The version you build is the version you tested.
@@ -28,7 +28,7 @@ docker image inspect aws-emulator --format '{{ index .Config.Labels "aws-emulato
 ## Trying another version
 
 ```sh
-docker compose build --build-arg EMULATOR_VERSION=1.0.382 emulator
+docker compose build --build-arg EMULATOR_VERSION=1.0.624 emulator
 ```
 
 This changes only the image. Recreating the container (`docker compose up -d emulator`) restarts the emulator and wipes its in-memory state, so do it when you are ready to replay your [fixtures](fixtures.md).
@@ -76,7 +76,7 @@ The AWS Emulator sends anonymous usage and error data to AWS **unless it is swit
 
 ## Showing the version in the console
 
-The Targets page and the target header show the running emulator build, for example `Emulator 1.0.385`. The emulator has no version endpoint, so the console reads a small `version` file that the emulator image writes next to its credentials (`~/.aws/emulator/<port>/version`).
+The Targets page and the target header show the running emulator build, for example `Emulator 1.0.1046`. The emulator has no version endpoint, so the console reads a small `version` file that the emulator image writes next to its credentials (`~/.aws/emulator/<port>/version`).
 
 - **With this repository's Compose stack: nothing to do.** The image's entrypoint (`docker/emulator-entrypoint.sh`) writes the file every time the emulator starts, so the tag follows restarts and upgrades. An emulator started from an image that predates this feature shows no tag until you rebuild and restart it.
 - **With an emulator you run yourself** (an RPM on a host, or your own image): add one step to however you start it, so the file is written on every start:
@@ -92,4 +92,4 @@ If the file is missing or unreadable, the tag is hidden and nothing else changes
 
 ## Not using Docker
 
-On a host, install the package the way AWS documents it, for example `sudo dnf install -y https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.385-1-x86_64.rpm`, and point a target at it. The console only needs the emulator's endpoint and its credentials folder; see [Getting started](getting-started.md). To see the version in the console, write the `version` file at start as described above.
+On a host, install the package the way AWS documents it, for example `sudo dnf install -y https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.1046-1-x86_64.rpm`, and point a target at it. The console only needs the emulator's endpoint and its credentials folder; see [Getting started](getting-started.md). To see the version in the console, write the `version` file at start as described above.

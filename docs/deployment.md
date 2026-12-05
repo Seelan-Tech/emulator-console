@@ -17,7 +17,7 @@ This page covers what runs, health, the database file, upgrades and housekeeping
 
 ## Database
 
-The console stores its targets, fixtures, run history and activity log in one SQLite file, `emulator-console.db`, in `DATA_DIR` (`/data` in the container, on the Compose volume `aws-emu_console-data`).
+The console stores its targets, fixtures, run history and activity log in one SQLite file, `emulator-console.db`, in `DATA_DIR` (`/data` in the container, on the Compose volume `emulator-console_console-data`).
 
 - **Migrations** are applied automatically the first time the console opens the database (the files are in `db/migrations`, numbered; the database records how far it got in `PRAGMA user_version`).
 - **Backups.** The emulator's contents are not part of the database; they are rebuilt from fixtures. To keep a copy of your targets and fixtures, copy the file while the console is idle, or ask SQLite for a consistent copy:

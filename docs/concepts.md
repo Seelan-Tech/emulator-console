@@ -2,7 +2,7 @@
 
 ## Targets
 
-A **target** is one emulator endpoint the console talks to: a URL, a region and credentials. The **Targets** page lists them; **Add a target** creates one. For a target that reads the emulator's own credential files, the list and the target header also show which emulator build is running (for example `Emulator 1.0.385`); hover for the release date and commit. The emulator image records this next to its credentials when it starts, so an emulator started from an older image shows no version until it is rebuilt and restarted.
+A **target** is one emulator endpoint the console talks to: a URL, a region and credentials. The **Targets** page lists them; **Add a target** creates one. For a target that reads the emulator's own credential files, the list and the target header also show which emulator build is running (for example `Emulator 1.0.1046`); hover for the release date and commit. The emulator image records this next to its credentials when it starts, so an emulator started from an older image shows no version until it is rebuilt and restarted.
 
 ![The targets page](images/targets.png#gh-light-mode-only)
 ![The targets page](images/targets-dark.png#gh-dark-mode-only)

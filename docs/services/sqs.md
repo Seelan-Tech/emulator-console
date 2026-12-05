@@ -29,4 +29,4 @@ Receiving and deleting messages are never recorded as fixture steps, because a r
 
 ## More
 
-Attributes, tags and redrive policies are in the [operation runner](other-services.md).
+The **Attributes** tab shows the queue's attributes, including its redrive policy, read-only. Change them, and work with tags, in the [operation runner](other-services.md).
