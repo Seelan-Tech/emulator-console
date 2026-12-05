@@ -103,10 +103,29 @@ Docs are versioned by git tag: every release tag contains the guide as it was, a
 
 ## Releasing
 
-1. Make sure `main` is green. On a release branch, move the `CHANGELOG.md` entries from "Unreleased" under the new version and update the link definitions at the bottom (add the new version, and point `[Unreleased]` at it).
-2. Set the version in `package.json` and the lockfile (`npm version X.Y.Z --no-git-tag-version`).
-3. Regenerate the dependency notices with `npm ci && npm run notices` and commit them if they changed. Merge the release pull request, then tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-4. The release workflow builds a multi-arch console image, pushes it to `ghcr.io/seelan-tech/emulator-console` and creates the GitHub release with generated notes. The emulator image is never published: it is built locally from AWS's signed package.
+Every release goes out as a **release candidate** first. A candidate is tagged `vX.Y.Z-rc.N` (`N` starts at 1), the final release `vX.Y.Z`. The release workflow accepts only these two forms, and only when the tag matches the version in `package.json`.
+
+### The candidate
+
+1. Make sure `main` is green.
+2. On a release branch, set the version in `package.json` and the lockfile (`npm version X.Y.Z-rc.N --no-git-tag-version`), and regenerate the dependency notices with `npm ci && npm run notices`, committing them if they changed. Leave the `CHANGELOG.md` entries under "Unreleased".
+3. Merge the pull request, then tag the merge commit and push the tag: `git tag vX.Y.Z-rc.N && git push origin vX.Y.Z-rc.N`.
+4. Try the candidate: run the published image `ghcr.io/seelan-tech/emulator-console:X.Y.Z-rc.N`, or check out the tag and `docker compose up -d --build`. Check that the header shows the candidate's version, that an existing database from the last release opens, and that the main screens work against the emulator.
+5. If something is wrong, fix it on `main` through the usual pull requests (with its changelog entry), then repeat from step 1 with the next `N`.
+
+A candidate's image is not tagged `latest` or `X.Y`, and its GitHub release is marked as a pre-release, so nobody gets it without asking for it.
+
+### The final release
+
+1. Pick the candidate that passed. On a release branch, move the `CHANGELOG.md` entries from "Unreleased" under the new version and update the link definitions at the bottom (add the new version, and point `[Unreleased]` at it).
+2. Set the version (`npm version X.Y.Z --no-git-tag-version`).
+3. Merge the pull request, then tag the merge commit and push the tag: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+Only the version and the changelog should differ between that candidate and the final release (`git diff vX.Y.Z-rc.N vX.Y.Z`). If anything else has landed on `main` since, release another candidate first.
+
+### What the workflow does
+
+It builds a multi-arch console image, pushes it to `ghcr.io/seelan-tech/emulator-console` and creates the GitHub release with notes generated since the last final release. For a final release it also moves the `X.Y` and `latest` image tags. The emulator image is never published: it is built locally from AWS's signed package.
 
 ## Branch protection
 
