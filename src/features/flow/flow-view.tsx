@@ -10,6 +10,7 @@ import {
   Globe,
   Inbox,
   RotateCw,
+  Route,
   Waves,
   Workflow,
 } from "lucide-react";
@@ -38,6 +39,8 @@ import {
   splitFlows,
 } from "./graph";
 import { loadFlow } from "./load";
+import type { HopResult } from "./trace";
+import { STATUS_LOOK, TracePanel, type TraceView } from "./trace-panel";
 
 const ICON: Record<NodeKind, typeof Bell> = {
   topic: Bell,
@@ -111,6 +114,8 @@ export function FlowView() {
   const [progress, setProgress] = useState("");
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [query, setQuery] = useState("");
+  const [tracing, setTracing] = useState(false);
+  const [trace, setTrace] = useState<TraceView | null>(null);
   const flow = useQuery({
     queryKey: [tid, "flow", region],
     queryFn: () => loadFlow(tid, region, setProgress),
@@ -126,6 +131,7 @@ export function FlowView() {
     : (graph?.nodes ?? []).filter((n) => !connected.has(n.id) && (!q || n.label.toLowerCase().includes(q)));
   const rows = shown.flatMap((f) => (problemsOnly ? f.graph.edges.filter(isProblem) : f.graph.edges));
   const problems = flows.reduce((n, f) => n + f.problems, 0);
+  const queueUrls = Object.fromEntries((flow.data?.parts.queues ?? []).map((q) => [q.arn, q.url]));
 
   return (
     <div className="mx-auto w-full max-w-6xl p-6">
@@ -133,9 +139,21 @@ export function FlowView() {
         title="Message flow"
         description="Which topics deliver to which queues and functions, and what triggers what."
         actions={
-          <Button variant="outline" onClick={() => void flow.refetch()} disabled={flow.isFetching}>
-            {flow.isFetching ? <Spinner /> : <RotateCw />} Refresh
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              aria-pressed={tracing}
+              onClick={() => {
+                if (tracing) setTrace(null);
+                setTracing(!tracing);
+              }}
+            >
+              <Route /> Trace a message
+            </Button>
+            <Button variant="outline" onClick={() => void flow.refetch()} disabled={flow.isFetching}>
+              {flow.isFetching ? <Spinner /> : <RotateCw />} Refresh
+            </Button>
+          </>
         }
       />
       {flow.isLoading ? (
@@ -158,6 +176,7 @@ export function FlowView() {
               Could not read {w}
             </p>
           ))}
+          {tracing && <TracePanel graph={graph} queueUrls={queueUrls} onChange={setTrace} />}
           {flows.length === 0 ? (
             <EmptyState
               icon={<GitFork />}
@@ -200,6 +219,7 @@ export function FlowView() {
                     key={f.id}
                     flow={f}
                     problemsOnly={problemsOnly}
+                    trace={trace}
                     defaultOpen={flows.length <= OPEN_ALL_UP_TO || f.problems > 0 || q !== ""}
                   />
                 ))
@@ -283,10 +303,22 @@ export function FlowView() {
 
 // One group of connected resources, drawn on its own. It can be folded away: only the groups with a problem are open
 // when there are many.
-function FlowCard({ flow, problemsOnly, defaultOpen }: { flow: Flow; problemsOnly: boolean; defaultOpen: boolean }) {
+function FlowCard({
+  flow,
+  problemsOnly,
+  defaultOpen,
+  trace,
+}: {
+  flow: Flow;
+  problemsOnly: boolean;
+  defaultOpen: boolean;
+  trace: TraceView | null;
+}) {
   // what the person chose wins; until then the default follows the search and the filter
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = chosen ?? defaultOpen;
+  // the card a trace goes through is open, so the result is not hidden
+  const traced = !!trace?.path.some((h) => flow.graph.nodes.some((n) => n.id === h.id));
+  const open = chosen ?? (defaultOpen || traced);
   const bodyId = useId();
   const placed = useMemo(() => (open ? layout(flow.graph) : null), [open, flow.graph]);
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -311,13 +343,15 @@ function FlowCard({ flow, problemsOnly, defaultOpen }: { flow: Flow; problemsOnl
         )}
       </button>
       <div id={bodyId} hidden={!open} className="overflow-x-auto border-t p-2" data-testid="flow-diagram">
-        {placed && <FlowDiagram placed={placed} dim={problemsOnly} />}
+        {placed && <FlowDiagram placed={placed} dim={problemsOnly} trace={traced ? trace : null} />}
       </div>
     </section>
   );
 }
 
-function FlowDiagram({ placed, dim }: { placed: Layout; dim: boolean }) {
+function FlowDiagram({ placed, dim, trace }: { placed: Layout; dim: boolean; trace: TraceView | null }) {
+  // with a trace on, the lines it can take stay clear and the others step back
+  const onPath = new Set(trace?.path.flatMap((h) => (h.via ? [h.via.id] : [])));
   const arrow = `arrow-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
     <svg
@@ -335,7 +369,11 @@ function FlowDiagram({ placed, dim }: { placed: Layout; dim: boolean }) {
       {placed.edges.map((e) => {
         const look = edgeLook(e);
         return (
-          <g key={e.id} className={look.tone} opacity={dim && !isProblem(e) ? 0.35 : 1}>
+          <g
+            key={e.id}
+            className={look.tone}
+            opacity={(dim && !isProblem(e)) || (trace && !onPath.has(e.id)) ? 0.35 : 1}
+          >
             <title>{look.label}</title>
             <path
               d={e.path}
@@ -349,7 +387,7 @@ function FlowDiagram({ placed, dim }: { placed: Layout; dim: boolean }) {
         );
       })}
       {placed.nodes.map((n) => (
-        <NodeBox key={n.id} node={n} x={n.x} y={n.y} />
+        <NodeBox key={n.id} node={n} x={n.x} y={n.y} result={trace?.results[n.id]} />
       ))}
       {placed.edges.map((e) => (
         <text
@@ -392,7 +430,8 @@ function NodeLink({ node }: { node: GNode | undefined }) {
   );
 }
 
-function NodeBox({ node, x, y }: { node: GNode; x: number; y: number }) {
+function NodeBox({ node, x, y, result }: { node: GNode; x: number; y: number; result?: HopResult }) {
+  const look = result ? STATUS_LOOK[result.status] : undefined;
   const Icon = ICON[node.kind];
   const body = (
     <g transform={`translate(${x} ${y})`} className="group">
@@ -400,8 +439,8 @@ function NodeBox({ node, x, y }: { node: GNode; x: number; y: number }) {
         width={NODE_W}
         height={NODE_H}
         rx={8}
-        className={`fill-card stroke-border group-hover:stroke-primary ${node.ghost ? "[stroke-dasharray:5_3]" : ""}`}
-        strokeWidth={1.5}
+        className={`fill-card ${look ? look.stroke : "stroke-border group-hover:stroke-primary"} ${node.ghost ? "[stroke-dasharray:5_3]" : ""}`}
+        strokeWidth={look ? 2.5 : 1.5}
       />
       <foreignObject x={10} y={8} width={NODE_W - 20} height={NODE_H - 12}>
         <div className="flex h-full items-center gap-2 text-foreground">
@@ -410,11 +449,16 @@ function NodeBox({ node, x, y }: { node: GNode; x: number; y: number }) {
             <div className="truncate text-sm font-medium">
               <span className="sr-only">
                 {KIND[node.kind]} {node.label}
+                {look ? `, ${look.label}` : ""}
               </span>
               <span aria-hidden>{clipMiddle(node.label, 20)}</span>
             </div>
             <div className="truncate text-[11px] text-muted-foreground">
-              {node.sub ?? (node.ghost ? "not found here" : KIND[node.kind])}
+              {look ? (
+                <span className="font-medium text-foreground">{look.label}</span>
+              ) : (
+                (node.sub ?? (node.ghost ? "not found here" : KIND[node.kind]))
+              )}
             </div>
           </div>
         </div>

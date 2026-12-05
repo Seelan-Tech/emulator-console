@@ -47,7 +47,7 @@ Each service screen is a folder under `src/features`, with its routes under `src
 | `eventbridge` | Buses, rules and their targets, with the delivery check | [EventBridge](services/eventbridge.md) |
 | `kinesis` | Streams, records, shards, consumers and settings | [Kinesis](services/kinesis.md) |
 | `sfn` | State machines, executions, the diagram, and `sfn/designer` (the canvas, Code and Config views, Test and Run) | [Step Functions](services/step-functions.md) |
-| `flow` | Message flow: `graph.ts` is pure (nodes, edges, columns), `load.ts` reads the target, `trace.ts` is the pure logic for tracing a message through it (the path, the call that sends it, the verdict for each place) | [Message flow](message-flow.md) |
+| `flow` | Message flow: `graph.ts` is pure (nodes, edges, columns), `load.ts` reads the target, `trace.ts` is the pure logic for tracing a message through it (the path, the call that sends it, the verdict for each place), `trace-run.ts` sends it and watches (the calls, the clock and the stop signal are passed in, so it is tested with a fake emulator), `trace-panel.tsx` is the panel | [Message flow](message-flow.md) |
 | `palette` | The command palette's items | [Command palette](command-palette.md) |
 | `runner` | The generated operation forms | [Everything else](services/other-services.md) |
 

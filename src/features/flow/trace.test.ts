@@ -5,6 +5,7 @@ import { test } from "vitest";
 import { buildGraph, type FlowInput } from "./graph";
 import {
   evaluate,
+  eventEnvelope,
   hasMarker,
   type Hop,
   knownBlock,
@@ -236,6 +237,10 @@ test("what already blocks a line is said in words", () => {
     "The event source mapping is disabled",
   );
   assert.equal(knownBlock(hop({ kind: "event-source", note: "via consumer fanout" })), undefined);
+  // a mapping that is still starting up is not a reason to stop
+  for (const note of ["Creating", "Updating", "via consumer fanout · Creating"])
+    assert.equal(knownBlock(hop({ kind: "event-source", note })), undefined, note);
+  assert.equal(knownBlock(hop({ kind: "event-source", note: "Deleting" })), "The event source mapping is deleting");
   assert.match(knownBlock(hop({ kind: "subscription" }, { label: "gone", ghost: true }))!, /gone does not exist here/);
 });
 
@@ -264,11 +269,17 @@ test("a place not seen yet is waiting until the time is up, then not seen with a
   assert.equal(soon[hopOf(path, "billing").id]!.status, "waiting");
   assert.equal(summarise(path, soon).done, false);
   const late = evaluate(path, { elapsedMs: 15000, deadlineMs: 15000, observations: obs });
-  assert.deepEqual(late[hopOf(path, "billing").id], {
-    status: "not-seen",
-    reason: "The subscription allows it; check the subscription's filter policy, or give it longer",
-  });
+  // a function reads this queue, so it may have emptied it
+  assert.equal(late[hopOf(path, "billing").id]!.status, "not-seen");
+  assert.match(
+    late[hopOf(path, "billing").id]!.reason!,
+    /A function reads this queue, so it may have taken the message/,
+  );
   assert.match(late[hopOf(path, "worker").id]!.reason!, /trigger is enabled/);
+  assert.match(
+    late[hopOf(path, "worker").id]!.reason!,
+    /logs:CreateLogGroup, logs:CreateLogStream and logs:PutLogEvents/,
+  );
   assert.deepEqual(summarise(path, late), { arrived: 0, missed: 2, blocked: 1, unknown: 0, waiting: 0, done: true });
 });
 
@@ -432,4 +443,61 @@ test("only queues and functions that the message can still reach are looked at",
     }),
   );
   assert.deepEqual(toObserve(tracePath(behindBlock, T("t"))), []);
+});
+
+test("the event a rule is asked about has the envelope EventBridge gives it, with the account and region of the bus", () => {
+  const ev = JSON.parse(
+    eventEnvelope(
+      { Source: "demo.shop", DetailType: "order.placed", Detail: '{"n":1,"trace-id":"x"}' },
+      "arn:aws:events:eu-west-1:123456789012:event-bus/shop",
+      "2026-12-05T00:00:00.000Z",
+    ),
+  ) as Record<string, unknown>;
+  assert.deepEqual(ev, {
+    version: "0",
+    id: "11111111-2222-3333-4444-555555555555",
+    "detail-type": "order.placed",
+    source: "demo.shop",
+    account: "123456789012",
+    time: "2026-12-05T00:00:00.000Z",
+    region: "eu-west-1",
+    resources: [],
+    detail: { n: 1, "trace-id": "x" },
+  });
+  // a detail that is not text JSON gives an empty one
+  assert.deepEqual(
+    (JSON.parse(eventEnvelope({ Source: "s", DetailType: "d" }, BUS("b"), "t")) as { detail: unknown }).detail,
+    {},
+  );
+});
+
+test("a queue nothing reads from has the subscription as its hint, and a function reached by a subscription says its logs are the evidence", () => {
+  const g = buildGraph(
+    input({
+      topics: [
+        {
+          arn: T("t"),
+          subscriptions: [
+            { arn: "s1", protocol: "sqs", endpoint: Q("plain"), health: "delivers" },
+            { arn: "s2", protocol: "lambda", endpoint: F("direct"), health: "delivers" },
+          ],
+        },
+      ],
+      queues: [queue("plain")],
+      functions: [{ name: "direct", arn: F("direct") }],
+    }),
+  );
+  const path = tracePath(g, T("t"));
+  const r = evaluate(path, {
+    elapsedMs: 15000,
+    deadlineMs: 15000,
+    observations: seen({ plain: { kind: "queue", seen: false }, direct: { kind: "function", ran: false } }, path),
+  });
+  assert.equal(
+    r[hopOf(path, "plain").id]!.reason,
+    "The subscription allows it; check the subscription's filter policy, or give it longer",
+  );
+  const logs = r[hopOf(path, "direct").id]!.reason!;
+  assert.match(logs, /^Its logs are the only evidence/);
+  assert.doesNotMatch(logs, /trigger is enabled/);
 });

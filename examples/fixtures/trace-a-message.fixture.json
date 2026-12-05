@@ -1,0 +1,206 @@
+{
+  "format": "emulator-console-fixture",
+  "version": 1,
+  "name": "trace-a-message-example",
+  "description": "Resources to try Trace a message on: a topic with a queue that allows it (and a function that queue triggers, whose role may write logs so a run can be seen) and a queue that does not, and an event bus whose rule delivers only events from trace.demo. See Message flow in the guide.",
+  "steps": [
+    {
+      "service": "iam",
+      "operation": "CreateRole",
+      "input": {
+        "RoleName": "trace-demo-role",
+        "AssumeRolePolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"lambda.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}"
+      },
+      "capture": {
+        "roleArn": "Role.Arn"
+      }
+    },
+    {
+      "service": "iam",
+      "operation": "PutRolePolicy",
+      "input": {
+        "RoleName": "trace-demo-role",
+        "PolicyName": "sqs-read-and-logs",
+        "PolicyDocument": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": [\"sqs:ReceiveMessage\", \"sqs:DeleteMessage\", \"sqs:GetQueueAttributes\"], \"Resource\": \"*\"}, {\"Effect\": \"Allow\", \"Action\": [\"logs:CreateLogGroup\", \"logs:CreateLogStream\", \"logs:PutLogEvents\"], \"Resource\": \"*\"}]}"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "CreateQueue",
+      "input": {
+        "QueueName": "trace-demo-billing"
+      },
+      "capture": {
+        "billingUrl": "QueueUrl"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "GetQueueAttributes",
+      "input": {
+        "QueueUrl": "{{billingUrl}}",
+        "AttributeNames": [
+          "QueueArn"
+        ]
+      },
+      "capture": {
+        "billingArn": "Attributes.QueueArn"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "CreateQueue",
+      "input": {
+        "QueueName": "trace-demo-audit"
+      },
+      "capture": {
+        "auditUrl": "QueueUrl"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "GetQueueAttributes",
+      "input": {
+        "QueueUrl": "{{auditUrl}}",
+        "AttributeNames": [
+          "QueueArn"
+        ]
+      },
+      "capture": {
+        "auditArn": "Attributes.QueueArn"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "CreateQueue",
+      "input": {
+        "QueueName": "trace-demo-events"
+      },
+      "capture": {
+        "eventsUrl": "QueueUrl"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "GetQueueAttributes",
+      "input": {
+        "QueueUrl": "{{eventsUrl}}",
+        "AttributeNames": [
+          "QueueArn"
+        ]
+      },
+      "capture": {
+        "eventsArn": "Attributes.QueueArn"
+      }
+    },
+    {
+      "service": "sns",
+      "operation": "CreateTopic",
+      "input": {
+        "Name": "trace-demo-orders"
+      },
+      "capture": {
+        "topicArn": "TopicArn"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "SetQueueAttributes",
+      "input": {
+        "QueueUrl": "{{billingUrl}}",
+        "Attributes": {
+          "Policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"sns.amazonaws.com\"}, \"Action\": \"sqs:SendMessage\", \"Resource\": \"{{billingArn}}\", \"Condition\": {\"ArnEquals\": {\"aws:SourceArn\": \"{{topicArn}}\"}}}]}"
+        }
+      }
+    },
+    {
+      "service": "sns",
+      "operation": "Subscribe",
+      "input": {
+        "TopicArn": "{{topicArn}}",
+        "Protocol": "sqs",
+        "Endpoint": "{{billingArn}}"
+      }
+    },
+    {
+      "service": "sns",
+      "operation": "Subscribe",
+      "input": {
+        "TopicArn": "{{topicArn}}",
+        "Protocol": "sqs",
+        "Endpoint": "{{auditArn}}"
+      }
+    },
+    {
+      "service": "lambda",
+      "operation": "CreateFunction",
+      "input": {
+        "FunctionName": "trace-demo-worker",
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "Role": "{{roleArn}}",
+        "Code": {
+          "ZipFile": {
+            "$base64": "UEsDBBQAAAAAAAAAIVygu4FoTwAAAE8AAAAIAAAAaW5kZXgucHlkZWYgaGFuZGxlcihldmVudCwgY29udGV4dCk6CiAgICBwcmludChldmVudCkKICAgIHJldHVybiBsZW4oZXZlbnRbIlJlY29yZHMiXSkKUEsBAhQDFAAAAAAAAAAhXKC7gWhPAAAATwAAAAgAAAAAAAAAAAAAAKQBAAAAAGluZGV4LnB5UEsFBgAAAAABAAEANgAAAHUAAAAAAA=="
+          }
+        }
+      },
+      "delayAfterMs": 5000
+    },
+    {
+      "service": "lambda",
+      "operation": "CreateEventSourceMapping",
+      "input": {
+        "FunctionName": "trace-demo-worker",
+        "EventSourceArn": "{{billingArn}}",
+        "BatchSize": 1,
+        "Enabled": true
+      },
+      "retries": 5,
+      "retryDelayMs": 2000
+    },
+    {
+      "service": "eventbridge",
+      "operation": "CreateEventBus",
+      "input": {
+        "Name": "trace-demo-bus"
+      }
+    },
+    {
+      "service": "eventbridge",
+      "operation": "PutRule",
+      "input": {
+        "Name": "order-placed",
+        "EventBusName": "trace-demo-bus",
+        "EventPattern": "{\"source\": [\"trace.demo\"], \"detail-type\": [\"order.placed\"]}"
+      },
+      "capture": {
+        "ruleArn": "RuleArn"
+      }
+    },
+    {
+      "service": "sqs",
+      "operation": "SetQueueAttributes",
+      "input": {
+        "QueueUrl": "{{eventsUrl}}",
+        "Attributes": {
+          "Policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"events.amazonaws.com\"}, \"Action\": \"sqs:SendMessage\", \"Resource\": \"{{eventsArn}}\", \"Condition\": {\"ArnEquals\": {\"aws:SourceArn\": \"{{ruleArn}}\"}}}]}"
+        }
+      }
+    },
+    {
+      "service": "eventbridge",
+      "operation": "PutTargets",
+      "input": {
+        "Rule": "order-placed",
+        "EventBusName": "trace-demo-bus",
+        "Targets": [
+          {
+            "Id": "events-queue",
+            "Arn": "{{eventsArn}}"
+          }
+        ]
+      }
+    }
+  ]
+}
