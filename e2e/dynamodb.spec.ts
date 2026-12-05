@@ -45,7 +45,11 @@ test("DynamoDB: create table, edit items losslessly, query, paginate, delete", a
     await expect(page.getByRole("cell", { name: "a", exact: true })).toBeVisible();
 
     // the stored types are exact (set stays a set, big number stays a number)
-    const got = await call("dynamodb", "GetItem", { TableName: name, Key: { id: { S: "a" }, n: { N: "1" } } });
+    const got = await call("dynamodb", "GetItem", {
+      TableName: name,
+      ConsistentRead: true,
+      Key: { id: { S: "a" }, n: { N: "1" } },
+    });
     expect(got.Item.tags).toEqual({ SS: ["x", "y"] });
     expect(got.Item.big).toEqual({ N: "12345678901234567890123" });
 
@@ -55,7 +59,11 @@ test("DynamoDB: create table, edit items losslessly, query, paginate, delete", a
     await setEditor(page, JSON.stringify({ id: "a", n: 1, tags: { $ss: ["x", "y"] }, edited: true }));
     await page.getByRole("button", { name: "Save item" }).click();
     await expectToast(page, "Item saved");
-    const edited = await call("dynamodb", "GetItem", { TableName: name, Key: { id: { S: "a" }, n: { N: "1" } } });
+    const edited = await call("dynamodb", "GetItem", {
+      TableName: name,
+      ConsistentRead: true,
+      Key: { id: { S: "a" }, n: { N: "1" } },
+    });
     expect(edited.Item.edited).toEqual({ BOOL: true });
     expect(edited.Item.tags).toEqual({ SS: ["x", "y"] });
 

@@ -143,6 +143,32 @@ export function sendCall(source: GNode, c: SendContext): SendCall | { error: str
   }
 }
 
+// The event an `PutEvents` entry becomes, as EventBridge hands it to a rule: what `TestEventPattern` is asked about.
+export function eventEnvelope(
+  entry: { Source?: unknown; DetailType?: unknown; Detail?: unknown },
+  busArn: string,
+  time: string,
+): string {
+  const [, , , region = "us-east-1", account = "000000000000"] = busArn.split(":");
+  let detail: unknown = {};
+  try {
+    detail = JSON.parse(typeof entry.Detail === "string" ? entry.Detail : "{}");
+  } catch {
+    // an event whose detail is not JSON is refused by EventBridge itself; the test is made with an empty one
+  }
+  return JSON.stringify({
+    version: "0",
+    id: "11111111-2222-3333-4444-555555555555",
+    "detail-type": entry.DetailType,
+    source: entry.Source,
+    account,
+    time,
+    region,
+    resources: [],
+    detail,
+  });
+}
+
 // ---- what was seen ----------------------------------------------------------------------------------------------
 
 // What the page found at a place. `undefined` means it could not look (the call failed): that is "can't tell", not
@@ -174,7 +200,9 @@ export type Status =
 
 export type HopResult = { status: Status; reason?: string };
 
-const STATE_WORDS = /disabled|disabling|creating|updating|deleting/i;
+// A mapping that is still being created or updated is on its way to working, so it does not block; one that is off or
+// going away does.
+const STATE_WORDS = /disabled|disabling|deleting/i;
 
 // A problem the flow already knows about on the way in: it would stop the message, so it is said before looking.
 export function knownBlock(h: Hop): string | undefined {
@@ -194,13 +222,23 @@ export function knownBlock(h: Hop): string | undefined {
     if (e.health === "missing") return `${name} does not exist`;
   }
   if (e.kind === "event-source" && e.note && STATE_WORDS.test(e.note))
-    return `The event source mapping is ${/(disabled|disabling|creating|updating|deleting)/i.exec(e.note)![1]!.toLowerCase()}`;
+    return `The event source mapping is ${/(disabled|disabling|deleting)/i.exec(e.note)![1]!.toLowerCase()}`;
   return undefined;
 }
 
 // Why a place that was looked at was not seen, as far as the flow can say.
-function missHint(h: Hop, patternMatches: boolean | undefined): string {
+function missHint(h: Hop, patternMatches: boolean | undefined, consumed: boolean): string {
   const e = h.via;
+  if (h.node.kind === "function") {
+    // the logs are the only evidence, and a function writes them only if its role lets it
+    const logs =
+      "Its logs are the only evidence, and a function writes them only if its role allows logs:CreateLogGroup, logs:CreateLogStream and logs:PutLogEvents";
+    return e?.kind === "event-source"
+      ? `The trigger is enabled; a function can take a few seconds to start. ${logs}`
+      : logs;
+  }
+  if (consumed)
+    return "A function reads this queue, so it may have taken the message before it could be looked at; without a log of a run there is no telling";
   if (e?.kind === "rule") {
     if (patternMatches === false) return `The event does not match the pattern of the rule “${e.label}”`;
     if (patternMatches === true)
@@ -209,7 +247,6 @@ function missHint(h: Hop, patternMatches: boolean | undefined): string {
   }
   if (e?.kind === "subscription")
     return "The subscription allows it; check the subscription's filter policy, or give it longer";
-  if (e?.kind === "event-source") return "The trigger is enabled; a function can take a few seconds to start";
   return "Check the places before it";
 }
 
@@ -228,6 +265,8 @@ export function evaluate(path: Hop[], c: Context): Record<string, HopResult> {
   const kids = new Map<string, Hop[]>();
   for (const h of path) if (h.parent) kids.set(h.parent, [...(kids.get(h.parent) ?? []), h]);
   const late = c.elapsedMs >= c.deadlineMs;
+  // a queue a function reads from may have been emptied by it
+  const consumedBy = (id: string) => (kids.get(id) ?? []).some((k) => k.via?.kind === "event-source");
 
   // nearest first, so a place knows what its parent is by the time it is looked at
   for (const h of path) {
@@ -258,7 +297,7 @@ export function evaluate(path: Hop[], c: Context): Record<string, HopResult> {
           : o.seen === undefined
             ? { status: "cant-tell", reason: "The queue could not be read" }
             : late
-              ? { status: "not-seen", reason: missHint(h, c.patternMatches?.[h.via?.id ?? ""]) }
+              ? { status: "not-seen", reason: missHint(h, c.patternMatches?.[h.via?.id ?? ""], consumedBy(h.id)) }
               : { status: "waiting" };
     } else {
       out[h.id] =
@@ -267,7 +306,7 @@ export function evaluate(path: Hop[], c: Context): Record<string, HopResult> {
           : o.ran === undefined
             ? { status: "cant-tell", reason: "The function's logs could not be read" }
             : late
-              ? { status: "not-seen", reason: missHint(h, undefined) }
+              ? { status: "not-seen", reason: missHint(h, undefined, false) }
               : { status: "waiting" };
     }
   }

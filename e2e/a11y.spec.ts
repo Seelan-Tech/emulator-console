@@ -76,3 +76,16 @@ test("a Kinesis stream's tabs are accessible, with records on screen", async ({ 
     await call("kinesis", "DeleteStream", { StreamName: name });
   }
 });
+
+test("the primary button stays readable under the pointer, in both themes", async ({ page, target }) => {
+  await page.goto(`${target.base}/kinesis`);
+  await page.waitForLoadState("networkidle");
+  const found: string[] = [];
+  for (const theme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.getByRole("button", { name: "Create stream" }).first().hover();
+    await page.waitForTimeout(400); // the colour is eased in
+    found.push(...(await violations(page)).map((v) => `[${theme}] ${v}`));
+  }
+  expect(found).toEqual([]);
+});

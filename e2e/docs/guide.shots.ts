@@ -451,6 +451,18 @@ test("user guide screenshots", async ({ page, target, call }) => {
     await expect(page.getByTestId("flow-table")).toBeVisible({ timeout: 60_000 });
     await settle(page);
     await shot(page, "flow", theme);
+    // a trace: a message to the topic arrives at the queue that allows it and is blocked at the one that does not
+    await page.getByRole("button", { name: "Trace a message" }).click();
+    const tracePanel = page.getByRole("region", { name: "Trace a message" });
+    await tracePanel.getByLabel("Send to").selectOption({ label: "demo-events (SNS topic)" });
+    await tracePanel.getByLabel("Wait up to").selectOption("5");
+    await tracePanel.getByLabel("Message").fill('{"order": "o-1002", "amount": 250}');
+    await tracePanel.getByRole("button", { name: "Send and trace" }).click();
+    await expect(tracePanel.getByText(/Arrived at 1 of 2 places/)).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await tracePanel.scrollIntoViewIfNeeded();
+    await shot(page, "flow-trace", theme);
+    await page.getByRole("button", { name: "Trace a message" }).click();
     await tall(page, false);
 
     // command palette

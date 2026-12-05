@@ -25,6 +25,44 @@ A dashed box is something a connection names but this region does not have. An e
 
 Resources with no connection are listed under **Not connected** instead of being drawn, so they do not push the connected ones aside. Below the diagram, **Connections** lists the same lines as a table: use it for a screen reader, or to copy a name.
 
+## Trace a message
+
+Since 0.5.0. **Trace a message**, at the top of the page, sends one real message to a topic, queue, event bus or Kinesis stream and shows where it goes. It answers "why did my message not arrive?" with the place it stopped and the reason.
+
+![A trace of a message sent to a topic](images/flow-trace.png#gh-light-mode-only)
+![A trace of a message sent to a topic](images/flow-trace-dark.png#gh-dark-mode-only)
+
+1. Choose **Send to**: any place that something is connected to. Write the **Message**. For an event bus the form also has the event's **Event source** and **Detail type**, and starts from an event that the bus's first rule with a pattern matches. **Wait up to** says how long to look (5, 15 or 30 seconds).
+2. **Send and trace** sends it once, with a `trace-id` of its own: as a message attribute and, when the message is a JSON object, as a member of it.
+3. Every place the message can reach is listed with how it went, and the same words are on the diagram's boxes. The lines the message can take stay clear and the others step back.
+
+| Result | Meaning |
+| --- | --- |
+| **sent** | The place the message was sent to. |
+| **arrived** | Seen there: a queue held it, or a function ran after the send. |
+| **arrived (taken from it)** | Not seen, but what it triggers ran, so it went through: a function took it from the queue before it could be looked at. |
+| **waiting** | Not seen yet, and the time is not up. |
+| **not seen** | Not seen when the time was up, with a reason where the flow has one: that the event does not match the rule's pattern (asked of the emulator with `TestEventPattern`), that the subscription may have a filter policy, or that the emulator may be slow. |
+| **blocked** | Something the flow already shows stops it, so it was not looked for: a queue policy that does not let the topic or rule send, a missing endpoint, a switched-off rule, a mapping that is disabled, a subscription that is pending or never delivers. |
+| **not reached** | The place before it is blocked. |
+| **can't tell** | The page cannot look inside this kind of place (a bus or a stream), or the look failed. A failed look is never counted as arrived or as missing. |
+
+If something is not seen, **Wait … longer** looks again without sending another message, and **Clear the trace** takes the result off the page.
+
+### An example to try
+
+[`examples/fixtures/trace-a-message.fixture.json`](../examples/fixtures/trace-a-message.fixture.json) is a [fixture](fixtures.md#examples) that builds something to trace: a topic `trace-demo-orders` with a queue that allows it (read by a function whose role may write logs) and a queue that does not, and an event bus `trace-demo-bus` whose rule delivers only events from `trace.demo`. Import it on the **Fixtures** page, **Save & run** it on a target, then open **Message flow** and **Trace a message**:
+
+- To `trace-demo-orders`: the queue that allows it and the function **arrive** (the queue as *taken from it*, because the function empties it), and the other queue is **blocked**, with its policy named as the reason.
+- To `trace-demo-bus`: the form starts with an event the rule matches, and it **arrives**. Change the **Event source** to anything else and the queue is **not seen**, because the event does not match the pattern.
+
+### How it looks, and what it leaves alone
+
+- **Queues are peeked at, never emptied.** Nothing is received for real, deleted or purged. The page reads each queue's message count before it sends, and peeks (a receive with a visibility timeout of 0) only when a queue holds more than it did, at most three times, because a peek counts as a receive: a queue with a redrive policy could otherwise send the message to its dead-letter queue.
+- **Functions** count as having run if their logs have an event after the send. The trace id is only in the logs if the function prints its event, and the logs can lag by a few seconds, so a function is best effort. A function writes logs only if its execution role allows `logs:CreateLogGroup`, `logs:CreateLogStream` and `logs:PutLogEvents` (the emulator behaves like AWS here), and without them it leaves nothing to see: the trace then says **not seen** and names this. A queue a function reads from may be emptied by it before it is looked at, so such a queue is **arrived (taken from it)** when the function's logs show a run, and **not seen** when they do not.
+- Lines to a dead-letter queue (they carry failures only) and from a state machine's tasks are not followed.
+- A trace is a send like any other: it shows in the [activity log](concepts.md#activity-log), and it is never recorded as a [fixture](fixtures.md) step.
+
 ## Many resources
 
 Since 0.5.0. Resources that are connected to each other, directly or through a shared queue, form a **flow**, and each flow is drawn on its own card, titled after where it starts ("orders, billing and 2 more") with its size and its number of problems. A hundred resources become a handful of small diagrams, not one wide one.
