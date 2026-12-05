@@ -91,10 +91,10 @@ test("user guide screenshots", async ({ page, target, call }) => {
       QueueUrl: queueUrl,
       MessageBody: JSON.stringify({ job: "resize", image: `img-${i}.png` }),
     });
-  void dlqUrl;
+  const dlqArn = (await call("sqs", "GetQueueAttributes", { QueueUrl: dlqUrl, AttributeNames: ["QueueArn"] }))
+    .Attributes.QueueArn as string;
 
   const topicArn = (await call("sns", "CreateTopic", { Name: topic })).TopicArn as string;
-  void topicArn;
 
   await call("secretsmanager", "CreateSecret", {
     Name: secret,
@@ -110,8 +110,200 @@ test("user guide screenshots", async ({ page, target, call }) => {
   await expect(page.getByRole("row", { name: new RegExp(fn) }).getByText("Active")).toBeVisible({ timeout: 60_000 });
   void makeZip;
 
+  // ---- Kinesis, EventBridge and Step Functions, so their screens and the message flow have something to show
+  const stream = "demo-clicks";
+  await call("kinesis", "CreateStream", { StreamName: stream, ShardCount: 2 });
+  await call("kinesis", "CreateStream", { StreamName: "demo-audit", ShardCount: 1 });
+  await expect
+    .poll(
+      async () =>
+        (await call("kinesis", "DescribeStreamSummary", { StreamName: stream })).StreamDescriptionSummary.StreamStatus,
+      { timeout: 30_000 },
+    )
+    .toBe("ACTIVE");
+  const clicks = ["/home", "/pricing", "/docs", "/signup", "/home", "/pricing"];
+  await call("kinesis", "PutRecords", {
+    StreamName: stream,
+    Records: clicks.map((page, i) => ({
+      PartitionKey: `visitor-${i + 1}`,
+      Data: {
+        $base64: Buffer.from(JSON.stringify({ page, visitor: i + 1, at: 1760000000 + i * 60 })).toString("base64"),
+      },
+    })),
+  });
+  const streamArn = (await call("kinesis", "DescribeStreamSummary", { StreamName: stream })).StreamDescriptionSummary
+    .StreamARN as string;
+  await call("kinesis", "RegisterStreamConsumer", { StreamARN: streamArn, ConsumerName: "analytics" });
+
+  // a function that reads the stream: its role has to be allowed to
+  const trust = (service: string) =>
+    JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [{ Effect: "Allow", Principal: { Service: service }, Action: "sts:AssumeRole" }],
+    });
+  const fnRole = (
+    await call("iam", "CreateRole", {
+      RoleName: "demo-reader-role",
+      AssumeRolePolicyDocument: trust("lambda.amazonaws.com"),
+    })
+  ).Role.Arn as string;
+  await call("iam", "PutRolePolicy", {
+    RoleName: "demo-reader-role",
+    PolicyName: "kinesis-read",
+    PolicyDocument: JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [
+        {
+          Effect: "Allow",
+          Action: [
+            "kinesis:GetRecords",
+            "kinesis:GetShardIterator",
+            "kinesis:DescribeStream",
+            "kinesis:DescribeStreamSummary",
+            "kinesis:ListShards",
+            "kinesis:ListStreams",
+          ],
+          Resource: "*",
+        },
+      ],
+    }),
+  });
+  await call("lambda", "CreateFunction", {
+    FunctionName: "demo-clicks-reader",
+    Runtime: "python3.12",
+    Role: fnRole,
+    Handler: "index.handler",
+    Code: {
+      ZipFile: {
+        $base64: Buffer.from(
+          makeZip("index.py", "def handler(event, context):\n    return len(event['Records'])\n"),
+        ).toString("base64"),
+      },
+    },
+  });
+  await expect
+    .poll(
+      async () => (await call("lambda", "GetFunctionConfiguration", { FunctionName: "demo-clicks-reader" })).State,
+      {
+        timeout: 60_000,
+      },
+    )
+    .toBe("Active");
+  await call("lambda", "CreateEventSourceMapping", {
+    FunctionName: "demo-clicks-reader",
+    EventSourceArn: streamArn,
+    StartingPosition: "TRIM_HORIZON",
+    BatchSize: 5,
+  });
+
+  // an event bus whose rule sends orders to the jobs queue, and the topic delivering to a second queue: both allowed
+  const jobsArn = (await call("sqs", "GetQueueAttributes", { QueueUrl: queueUrl, AttributeNames: ["QueueArn"] }))
+    .Attributes.QueueArn as string;
+  await call("eventbridge", "CreateEventBus", { Name: "demo-orders" });
+  const ruleArn = (
+    await call("eventbridge", "PutRule", {
+      Name: "order-placed",
+      EventBusName: "demo-orders",
+      EventPattern: JSON.stringify({ source: ["demo.shop"], "detail-type": ["order.placed"] }),
+      Description: "Every new order goes to the jobs queue",
+    })
+  ).RuleArn as string;
+  await call("eventbridge", "PutTargets", {
+    Rule: "order-placed",
+    EventBusName: "demo-orders",
+    Targets: [{ Id: "jobs", Arn: jobsArn }],
+  });
+  await call("sqs", "SetQueueAttributes", {
+    QueueUrl: queueUrl,
+    Attributes: {
+      Policy: JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [
+          {
+            Sid: "events",
+            Effect: "Allow",
+            Principal: { Service: "events.amazonaws.com" },
+            Action: "sqs:SendMessage",
+            Resource: jobsArn,
+            Condition: { ArnEquals: { "aws:SourceArn": ruleArn } },
+          },
+          {
+            Sid: "events-topic",
+            Effect: "Allow",
+            Principal: { Service: "sns.amazonaws.com" },
+            Action: "sqs:SendMessage",
+            Resource: jobsArn,
+            Condition: { ArnEquals: { "aws:SourceArn": topicArn } },
+          },
+        ],
+      }),
+    },
+  });
+  await call("sns", "Subscribe", { TopicArn: topicArn, Protocol: "sqs", Endpoint: jobsArn });
+  await call("sns", "Subscribe", { TopicArn: topicArn, Protocol: "sqs", Endpoint: dlqArn });
+
+  // a state machine: choose by amount, queue the order, finish
+  const sfnRole = (
+    await call("iam", "CreateRole", {
+      RoleName: "demo-orders-flow-role",
+      AssumeRolePolicyDocument: trust("states.amazonaws.com"),
+    })
+  ).Role.Arn as string;
+  await call("iam", "PutRolePolicy", {
+    RoleName: "demo-orders-flow-role",
+    PolicyName: "task-integrations",
+    PolicyDocument: JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [{ Effect: "Allow", Action: ["sqs:SendMessage"], Resource: "*" }],
+    }),
+  });
+  const machine = "demo-order-flow";
+  const machineArn = (
+    await call("sfn", "CreateStateMachine", {
+      name: machine,
+      roleArn: sfnRole,
+      definition: JSON.stringify({
+        Comment: "Take an order, route it by amount, and queue it",
+        StartAt: "ValidateOrder",
+        States: {
+          ValidateOrder: { Type: "Pass", Result: { checked: true }, ResultPath: "$.validation", Next: "Route" },
+          Route: {
+            Type: "Choice",
+            Choices: [{ Variable: "$.amount", NumericGreaterThanEquals: 1000, Next: "Priority" }],
+            Default: "Standard",
+          },
+          Priority: { Type: "Pass", Result: "priority", ResultPath: "$.lane", Next: "QueueOrder" },
+          Standard: { Type: "Pass", Result: "standard", ResultPath: "$.lane", Next: "QueueOrder" },
+          QueueOrder: {
+            Type: "Task",
+            Resource: "arn:aws:states:::sqs:sendMessage",
+            Parameters: { QueueUrl: queueUrl, "MessageBody.$": "$.orderId" },
+            ResultSelector: { "messageId.$": "$.MessageId" },
+            ResultPath: "$.queued",
+            Next: "Done",
+          },
+          Done: { Type: "Succeed" },
+        },
+      }),
+    })
+  ).stateMachineArn as string;
+  await call("sfn", "StartExecution", {
+    stateMachineArn: machineArn,
+    input: JSON.stringify({ orderId: "o-1001", amount: 250 }),
+  });
+  await expect
+    .poll(async () => (await call("sfn", "ListExecutions", { stateMachineArn: machineArn })).executions[0]?.status, {
+      timeout: 30_000,
+    })
+    .toBe("SUCCEEDED");
+  const execution = (await call("sfn", "ListExecutions", { stateMachineArn: machineArn })).executions[0].name as string;
+
   const shot = async (p: Page, name: string, theme: (typeof THEMES)[number]) =>
     p.screenshot({ path: `${OUT}/${name}${theme === "dark" ? "-dark" : ""}.png` });
+  // the pages that are taller than the usual window are photographed in a taller one
+  const tall = async (p: Page, on: boolean) => p.setViewportSize({ width: 1280, height: on ? 1250 : 760 });
+  const top = (p: Page) =>
+    p.evaluate(() => document.querySelectorAll("*").forEach((e) => ((e as HTMLElement).scrollTop = 0)));
   const settle = async (p: Page) => {
     await p.waitForLoadState("networkidle");
     await p.waitForTimeout(400);
@@ -119,11 +311,13 @@ test("user guide screenshots", async ({ page, target, call }) => {
 
   // ---- the recorder: do two real actions in the UI so the drawer has something to show
   await page.goto(`${base}/sqs`);
+  await settle(page); // a click before the page has hydrated can be lost
   await page.getByRole("button", { name: "Create queue" }).first().click();
   await page.getByLabel("Queue name").fill("demo-emails");
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("link", { name: "demo-emails" })).toBeVisible();
   await page.goto(`${base}/sns`);
+  await settle(page);
   await page.getByRole("button", { name: "Create topic" }).first().click();
   await page.getByLabel("Topic name").fill("demo-alerts");
   await page.getByRole("dialog").getByRole("button", { name: "Create" }).click();
@@ -199,6 +393,65 @@ test("user guide screenshots", async ({ page, target, call }) => {
     await page.goto(`${base}/s/sqs/CreateQueue`);
     await settle(page);
     await shot(page, "operation-form", theme);
+
+    // EventBridge
+    await page.goto(`${base}/eventbridge`);
+    await settle(page);
+    await shot(page, "eventbridge-buses", theme);
+    await page.goto(`${base}/eventbridge/demo-orders/order-placed`);
+    await expect(page.getByText("delivers", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "eventbridge-rule", theme);
+
+    // Kinesis
+    await page.goto(`${base}/kinesis`);
+    await settle(page);
+    await shot(page, "kinesis-streams", theme);
+    await page.goto(`${base}/kinesis/${stream}`);
+    await page.getByLabel("Shard", { exact: true }).selectOption("shardId-000000000000");
+    await page.getByRole("button", { name: "Read", exact: true }).click();
+    await expect(page.getByTestId("records")).toBeVisible();
+    await settle(page);
+    // the read section is the picture: scroll it to the top of the page
+    await page.getByRole("region", { name: "Read records" }).evaluate((e) => e.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    await shot(page, "kinesis-records", theme);
+    await page.getByRole("tab", { name: /^Shards/ }).click();
+    await settle(page);
+    await top(page);
+    await shot(page, "kinesis-shards", theme);
+    await page.getByRole("tab", { name: /^Consumers/ }).click();
+    await expect(page.getByRole("cell", { name: "analytics", exact: true })).toBeVisible();
+    await settle(page);
+    await top(page);
+    await shot(page, "kinesis-consumers", theme);
+
+    // Step Functions
+    await page.goto(`${base}/sfn`);
+    await settle(page);
+    await shot(page, "sfn-machines", theme);
+    await tall(page, true);
+    await page.goto(`${base}/sfn-designer/${machine}`);
+    await expect(page.getByRole("button", { name: /QueueOrder/ }).first()).toBeVisible();
+    await page
+      .getByRole("button", { name: /QueueOrder/ })
+      .first()
+      .click();
+    await settle(page);
+    await shot(page, "sfn-designer", theme);
+    await page.goto(`${base}/sfn/${machine}/${execution}`);
+    await expect(page.getByText("SUCCEEDED").first()).toBeVisible();
+    await settle(page);
+    await shot(page, "sfn-execution", theme);
+    await tall(page, false);
+
+    // message flow
+    await tall(page, true);
+    await page.goto(`${base}/flow`);
+    await expect(page.getByTestId("flow-table")).toBeVisible({ timeout: 60_000 });
+    await settle(page);
+    await shot(page, "flow", theme);
+    await tall(page, false);
 
     // command palette
     await page.goto(`${base}/s3`);

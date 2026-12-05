@@ -23,7 +23,11 @@ Emulator Console collects and sends nothing: no analytics, no crash reports, no 
 
 ## Fixtures can contain secrets
 
-Fixture steps are stored as plain JSON. If you create a secret in the console, the recorded `CreateSecret` step contains the value you typed; recorded Lambda environment variables are likewise included. Treat fixtures like code that may hold credentials, and use throwaway values. The **activity log** never stores request inputs.
+Fixture steps are stored as plain JSON. If you create a secret in the console, the recorded `CreateSecret` step contains the value you typed; recorded Lambda environment variables are likewise included, and so is the data of every record you put on a Kinesis stream. Treat fixtures like code that may hold credentials, and use throwaway values. The **activity log** never stores request inputs.
+
+## Broad policies the console can add
+
+Two buttons create IAM policies for you so a local state machine works at once: **Create a role** (a trust policy for Step Functions and a `task-integrations` policy) and the designer's **Add permissions** (a `designer-actions` policy). Both allow the actions on **any resource**, which suits a local emulator and nothing else: narrow them in IAM when you want to test a tighter policy.
 
 ## Reporting a vulnerability
 

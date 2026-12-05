@@ -4,6 +4,9 @@ Since 0.5.0. **Step Functions** has its own screens: state machines, their defin
 
 ## State machines
 
+![The state machines](../images/sfn-machines.png#gh-light-mode-only)
+![The state machines](../images/sfn-machines-dark.png#gh-dark-mode-only)
+
 **Step Functions** lists the machines with their type, when they were created and how the last execution went. **Create state machine** takes:
 
 - a **name** (1 to 80 characters, with no spaces, control characters or any of the characters < > { } [ ] ? * \" # % \\ ^ | ~ $ & , ; : / or a backtick);
@@ -42,6 +45,9 @@ Starting an execution is always a button: it runs the machine, and whatever its 
 
 ## An execution
 
+![An execution of a state machine](../images/sfn-execution.png#gh-light-mode-only)
+![An execution of a state machine](../images/sfn-execution-dark.png#gh-dark-mode-only)
+
 An execution's page shows its status, when it started and finished, how long it took, and its **input** and **output**. While it runs the page refreshes every two seconds. **Stop** (with a confirmation) ends a running one; it shows as `ABORTED`.
 
 **States** lists every state it entered, in order, with its kind, how long it took and whether it succeeded, failed or was stopped (in words as well as colour). A state inside a Parallel or Map is indented under it. A Task also shows what it called (`sqs:sendMessage`, or the function's ARN) and, when it was tried more than once, how many **attempts** it took. Open a row for the state's input and output, and the events behind it (`TaskScheduled → TaskStarted → TaskFailed`); a failed state is open already.
@@ -53,6 +59,9 @@ When an execution fails, **Why it failed** sits above everything: the state it f
 Only the first 3,000 events are read; an execution with more says so, and the rest is available through `GetExecutionHistory` in the [operation runner](other-services.md).
 
 ## The designer
+
+![The state machine designer](../images/sfn-designer.png#gh-light-mode-only)
+![The state machine designer](../images/sfn-designer-dark.png#gh-dark-mode-only)
 
 Since 0.5.0. **Open in designer** on a machine's page (or **Design a state machine** on the list, to make a new one) opens a page with three views of one state machine, **Design**, **Code** and **Config**, the way the AWS console's workflow editor arranges them. What you change is a draft until **Save**.
 
@@ -72,6 +81,10 @@ Since 0.5.0. **Open in designer** on a machine's page (or **Design a state machi
 - **Config** has the machine's settings: its name and type (fixed once it exists), the **execution role** (type an ARN, pick one Step Functions can use, or **Create a role**, with the same trust and task policy as the Create dialog), **logging** (a level and a CloudWatch Logs log group; the role must be allowed to write to it, or saving is refused), **tracing**, and **tags**. For an existing machine it also lists its published **versions** and **aliases**: **Publish version** snapshots what is stored (so it waits for a save), and **Create alias** points a name at a version. Those act at once; they are not part of the draft.
 
 The header has **Undo** and **Redo** (a run of typing is one step), **Discard**, an **Unsaved changes** marker, a count of problems, and **Save** (**Create** for a new machine). Save sends only what changed: one `UpdateStateMachine` with the definition, role, logging or tracing that differ, and tags added or removed one by one. It is disabled while the definition is not valid JSON or has a structural error (a missing `StartAt`, a `Next` to nothing) and while a setting is wrong (no role, logging without a log group, a duplicate tag key); a problem only the emulator finds does not block it, because the emulator is the judge and will say. Leaving with unsaved changes asks first.
+
+## An example to import
+
+[`examples/fixtures/step-functions-showcase.fixture.json`](../../examples/fixtures/step-functions-showcase.fixture.json) is a [fixture](../fixtures.md#examples) that builds a machine using every state, logic state and action above, with the roles, function, queue, topic, table and child machine it calls, runs it once and checks the result. Import it on the **Fixtures** page, replay it on a target, and open `showcase-orders` in the designer.
 
 ## In Message flow and in fixtures
 

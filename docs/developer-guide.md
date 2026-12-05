@@ -28,6 +28,7 @@ Browser (React) ──► Next.js app ──► SQLite file
 - **Generated forms.** `lib/schema.ts` decodes the Smithy schemas the SDK ships into a small field tree; `features/runner/schema-form.tsx` renders it.
 - **Client hooks.** `lib/aws-client.ts` (`useOp`, `useMutateOp`, `useRunOp`) cache reads, invalidate by service after writes, and record state-changing calls for fixtures.
 - **Fixtures.** `lib/fixtures.ts` is the replay engine (retries, delays), `lib/fixture-runs.ts` runs it against a target and stores the result, `lib/restart*.ts` detect restarts.
+- **Bytes.** Byte arrays in an operation's output are text when they are small and valid UTF-8, and a size (`<12 bytes>`) otherwise; a caller that needs the bytes (the Kinesis records) adds `?bytes=base64` (`callOp`'s last argument), and gets `{"$base64": …}` for each.
 - **Configuration.** `lib/env.ts` is the only place environment variables are read. `ENV_DOCS` in it generates `.env.example` and [the configuration reference](configuration.md) (`npm run env:example`); a test fails if they drift.
 
 Rules that matter:
@@ -35,6 +36,22 @@ Rules that matter:
 - There is no login, so the protection is the `Host` allowlist (`src/middleware.ts`, `lib/host.ts`) and the `Origin` check in `lib/http.ts`: keep both on every route and never weaken them.
 - Load targets and fixtures through `getTarget` and `getFixture`, which answer `404` for unknown or malformed ids.
 - React list keys in the palette must include the group, because an item can appear as both Recent and Go to.
+
+## Where the features live
+
+Each service screen is a folder under `src/features`, with its routes under `src/app/t/[tid]` and its guide in `docs/services`.
+
+| Folder | Screens | Guide |
+| --- | --- | --- |
+| `s3`, `dynamodb`, `sqs`, `sns`, `lambda`, `secrets` | The service screens | [`docs/services`](services/s3.md) |
+| `eventbridge` | Buses, rules and their targets, with the delivery check | [EventBridge](services/eventbridge.md) |
+| `kinesis` | Streams, records, shards, consumers and settings | [Kinesis](services/kinesis.md) |
+| `sfn` | State machines, executions, the diagram, and `sfn/designer` (the canvas, Code and Config views, Test and Run) | [Step Functions](services/step-functions.md) |
+| `flow` | Message flow: `graph.ts` is pure (nodes, edges, columns), `load.ts` reads the target | [Message flow](message-flow.md) |
+| `palette` | The command palette's items | [Command palette](command-palette.md) |
+| `runner` | The generated operation forms | [Everything else](services/other-services.md) |
+
+Fixtures are in `src/lib` (`fixtures.ts`, `fixture-*.ts`) and `src/components` (the recorder and the editor); the guide is [Fixtures and replay](fixtures.md). Example fixtures are in `examples/fixtures`, and a test (`src/lib/fixture-examples.test.ts`) keeps them valid.
 
 ## Database
 
@@ -61,15 +78,16 @@ ESLint (type-checked, no `any`, no `console`), Prettier (width 120) and import s
 | `npm run e2e`, `e2e:restart` | Playwright against a throwaway Docker stack (`scripts/e2e-stack.sh`), and the same with an emulator restart |
 | `npm run e2e:live` | Playwright against whatever is running on `E2E_BASE_URL` |
 
-Unit tests use Vitest. Integration tests call the route handlers directly, against a temporary SQLite database (`tests/setup/integration.ts`); helpers are in `tests/support/`. The e2e stacks use their own compose project, ports (31xx, 93xx), database and emulator state under `.e2e/`, so your own emulator is never touched. After the local suite, a teardown removes and **fails on** any `e2e-*`, `pal-*` or `secret-*` resource a test left behind; accessibility checks (axe) run in `e2e/a11y.spec.ts`.
+Unit tests use Vitest. Integration tests call the route handlers directly, against a temporary SQLite database (`tests/setup/integration.ts`); helpers are in `tests/support/`. The e2e stacks use their own compose project, ports (31xx, 93xx), database and emulator state under `.e2e/`, so your own emulator is never touched. After the local suite, a teardown removes and **fails on** any `e2e-*`, `pal-*` or `secret-*` resource a test left behind (buckets, tables, queues, functions, topics, secrets and Kinesis streams; a stream that is already `deleting` is not a leak); accessibility checks (axe) run in `e2e/a11y.spec.ts`.
 
 ## Adding a service screen
 
 1. Make sure the service is in `lib/aws.ts` and `features/services.ts`.
 2. Create `src/features/<service>/` with the screens, using the `lib/aws-client.ts` hooks so reads are cached and writes are recorded.
 3. Add routes under `src/app/t/[tid]/<service>/` and set `native` on the service's entry in `features/services.ts` so the sidebar links to the screen.
-4. Put pure logic in its own file with unit tests; add an e2e spec that cleans up after itself, using a unique name prefix (`uniq("e2e-…")`).
-5. Add it to the palette in `features/palette/items.ts` if it has resources worth searching.
+4. Put pure logic in its own file with unit tests; add an e2e spec that cleans up after itself, using a unique name prefix (`uniq("e2e-…")`), and add the resource to the leak cleanup in `e2e/global-teardown.ts` and the screen to `e2e/a11y.spec.ts`.
+5. Add it to the palette in `features/palette/items.ts` and `components/command-palette.tsx` if it has resources worth searching.
+6. Write its guide in `docs/services`, link it from `docs/index.md`, `docs/concepts.md`, `docs/services/other-services.md` and `README.md`, add its screens to `e2e/docs/guide.shots.ts`, and add a changelog entry.
 
 ## Documentation and screenshots
 

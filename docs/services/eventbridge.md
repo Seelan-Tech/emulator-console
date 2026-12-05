@@ -4,6 +4,9 @@ Since 0.5.0. **EventBridge** has its own screens: event buses, the rules on a bu
 
 ## Event buses
 
+![The event buses](../images/eventbridge-buses.png#gh-light-mode-only)
+![The event buses](../images/eventbridge-buses-dark.png#gh-dark-mode-only)
+
 **EventBridge** lists the buses with their rule counts. Every target has a **default** bus, which cannot be deleted. **Create event bus** takes a name (letters, digits, dots, hyphens and underscores). EventBridge refuses to delete a bus that still has rules, so delete them first.
 
 ## Rules
@@ -20,6 +23,9 @@ Creating a rule opens it so you can add targets. **Edit** on a rule replaces it 
 **Delete** removes the rule's targets first, because EventBridge refuses to delete a rule that has any.
 
 ## Targets and delivery
+
+![An EventBridge rule and its targets](../images/eventbridge-rule.png#gh-light-mode-only)
+![An EventBridge rule and its targets](../images/eventbridge-rule-dark.png#gh-dark-mode-only)
 
 On a rule, **Add target** picks a queue, a function or a topic from your own resources (or any other ARN). An optional **fixed input** replaces the event with that JSON.
 

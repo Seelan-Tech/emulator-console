@@ -41,6 +41,26 @@ DynamoDB applies the page size before the filter, so a page can be empty while m
 
 After a function is created or its code or configuration is updated it stays **Pending** for a few seconds, and invocations fail until it is **Active**.
 
+## Kinesis: a setting is greyed out, or a change is refused
+
+A stream is **updating** for a few seconds after its shard count, mode or encryption changes, and **creating** or **deleting** around those, and the emulator refuses any other change meanwhile with `ResourceInUseException`. The page says so, waits and reads the stream again every two seconds; the controls come back when it is `active`.
+
+## Kinesis: the shard count change is refused
+
+One change can at most double the open shards or halve them (rounded up), as in AWS: from 2 shards you can go to 1, 3 or 4, not 5. Change it again once the stream is `active`.
+
+## Kinesis: a Lambda mapping is refused with "Cannot access stream"
+
+The emulator checks that the function's execution role may read the stream. Give the role `kinesis:GetRecords`, `kinesis:GetShardIterator`, `kinesis:DescribeStream`, `kinesis:DescribeStreamSummary`, `kinesis:ListShards` and `kinesis:ListStreams`, then create the mapping again. [Message flow](message-flow.md) draws it once it exists.
+
+## Kinesis: a record shows as binary
+
+Data that is not valid UTF-8 text is shown as base64 with a **binary** note. If you put JSON and it shows as text, check that it was valid JSON when put: the **Data is** choice only decides how what you type becomes bytes.
+
+## Step Functions: a task fails with "not authorized"
+
+"Not authorized to assume the provided role" means the role's trust policy does not let `states.amazonaws.com` assume it. "No identity-based policy allows" names an action the role's policies lack. The machine's page and the [designer](services/step-functions.md#the-role) say which, and **Create a role** or **Add permissions** fix it for a local emulator (with a broad policy: see [Security](security.md#broad-policies-the-console-can-add)).
+
 ## SNS publishes but the queue receives nothing
 
 The queue's policy must allow the topic to send to it. Subscribe with **Allow topic in queue policy** switched on, or add the statement yourself.

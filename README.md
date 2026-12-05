@@ -1,6 +1,6 @@
 # Emulator Console
 
-A local web console for use with the [AWS Emulator](https://github.com/aws/aws-emulator): browse and change resources through native screens for S3, DynamoDB, SQS, Lambda, SNS, EventBridge, Step Functions and Secrets Manager, run any operation of 16 services from generated forms, **record** what you do as *fixtures*, and **replay** them to rebuild state. An *activity log* shows what changed.
+A local web console for use with the [AWS Emulator](https://github.com/aws/aws-emulator): browse and change resources through native screens for S3, DynamoDB, SQS, Lambda, SNS, EventBridge, Kinesis, Step Functions (with a designer to build state machines on a canvas) and Secrets Manager, see how they connect in a **message flow** diagram, run any operation of 16 services from generated forms, **record** what you do as *fixtures*, and **replay** them to rebuild state. An *activity log* shows what changed.
 
 ![The target overview](docs/images/overview.png#gh-light-mode-only)
 ![The target overview](docs/images/overview-dark.png#gh-dark-mode-only)
