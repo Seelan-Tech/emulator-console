@@ -92,4 +92,4 @@ If the file is missing or unreadable, the tag is hidden and nothing else changes
 
 ## Not using Docker
 
-On a host, install the package the way AWS documents it, for example `sudo dnf install -y https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.1046-1-x86_64.rpm`, and point a target at it. The console only needs the emulator's endpoint and its credentials folder; see [Getting started](getting-started.md). To see the version in the console, write the `version` file at start as described above.
+On a host, install the package the way AWS documents it, for example `sudo dnf install -y https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-1.0.1046-1-x86_64.rpm`, and point a target at it. The console only needs the emulator's endpoint and its credentials folder; see [Using your own emulator](deployment.md#using-your-own-emulator). To see the version in the console, write the `version` file at start as described above.

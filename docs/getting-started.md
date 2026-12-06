@@ -8,6 +8,8 @@
 
 ## Run it
 
+The steps below start both the emulator and the console. If the emulator already runs on your machine, you can [run the console by itself](deployment.md#using-your-own-emulator).
+
 ```sh
 git clone https://github.com/Seelan-Tech/emulator-console.git
 cd emulator-console
