@@ -21,6 +21,7 @@ Emulator Console is a web app for operating the AWS Emulator: browse and edit S3
 | Rebuild your emulator after a restart                         | [Fixtures and replay](fixtures.md)                                                                                                                                                                                                        |
 | Set up or upgrade the emulator                                | [Emulator setup and versions](emulator-setup.md)                                                                                                          |
 | Run and maintain it on your machine                           | [Running it locally](deployment.md) · [Security](security.md) |
+| Use the console with an emulator you already run              | [Using your own emulator](deployment.md#using-your-own-emulator) |
 | Look something up                                             | [Configuration reference](configuration.md) · [API reference](api.md) · [Troubleshooting](troubleshooting.md)                                                                                                                             |
 | Change the code                                               | [Developer guide](developer-guide.md)                                                                                                                                                                                                     |
 
