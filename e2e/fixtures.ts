@@ -61,13 +61,28 @@ export async function axe(page: Page) {
 // make sure the shared role the console also defaults to is there (idempotent; the console creates it the same way).
 export const LAMBDA_ROLE_ARN = "arn:aws:iam::000000000000:role/lambda-role";
 export async function ensureLambdaRole(call: (svc: string, op: string, input?: unknown) => Promise<any>) {
-  await call("iam", "GetRole", { RoleName: "lambda-role" }).catch(() =>
-    call("iam", "CreateRole", {
+  await call("iam", "GetRole", { RoleName: "lambda-role" }).catch(async () => {
+    await call("iam", "CreateRole", {
       RoleName: "lambda-role",
       AssumeRolePolicyDocument: JSON.stringify({
         Version: "2012-10-17",
         Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
       }),
-    }),
-  );
+    });
+    // without these the function writes no CloudWatch logs
+    await call("iam", "PutRolePolicy", {
+      RoleName: "lambda-role",
+      PolicyName: "logs",
+      PolicyDocument: JSON.stringify({
+        Version: "2012-10-17",
+        Statement: [
+          {
+            Effect: "Allow",
+            Action: ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+            Resource: "*",
+          },
+        ],
+      }),
+    });
+  });
 }

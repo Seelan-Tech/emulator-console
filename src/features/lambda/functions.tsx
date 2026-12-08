@@ -28,6 +28,7 @@ import {
   DEFAULT_RUNTIME,
   handlerFile,
   isReady,
+  LAMBDA_LOGS_POLICY,
   LAMBDA_TRUST_POLICY,
   runtimeInfo,
   RUNTIMES,
@@ -92,7 +93,7 @@ export function LambdaFunctions() {
   }
 
   // The default role is only a name until something creates it, and a function needs a real one that trusts Lambda.
-  // Create it on first use (recorded, so a fixture replays it); any other failure is left for CreateFunction to report.
+  // Create it on first use with permission to write logs (recorded, so a fixture replays it); any other failure is left for CreateFunction to report.
   async function ensureDefaultRole() {
     try {
       await run("iam", "GetRole", { RoleName: DEFAULT_ROLE_NAME }, { record: false });
@@ -101,7 +102,15 @@ export function LambdaFunctions() {
       await run("iam", "CreateRole", {
         RoleName: DEFAULT_ROLE_NAME,
         AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY,
-      }).catch(() => {});
+      }).then(
+        () =>
+          run("iam", "PutRolePolicy", {
+            RoleName: DEFAULT_ROLE_NAME,
+            PolicyName: "logs",
+            PolicyDocument: LAMBDA_LOGS_POLICY,
+          }),
+        () => {},
+      );
     }
   }
 

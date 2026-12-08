@@ -2,6 +2,17 @@ import type { Language } from "@/components/code-editor";
 
 export const DEFAULT_ROLE_NAME = "lambda-role";
 export const DEFAULT_ROLE = `arn:aws:iam::000000000000:role/${DEFAULT_ROLE_NAME}`;
+// A function writes CloudWatch logs only if its role allows these (the emulator checks, as AWS does).
+export const LAMBDA_LOGS_POLICY = JSON.stringify({
+  Version: "2012-10-17",
+  Statement: [
+    {
+      Effect: "Allow",
+      Action: ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+      Resource: "*",
+    },
+  ],
+});
 // Newer emulators check that the function's role exists and trusts Lambda, as AWS does.
 export const LAMBDA_TRUST_POLICY = JSON.stringify({
   Version: "2012-10-17",
