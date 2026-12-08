@@ -20,9 +20,18 @@ import {
 import { Input, Label, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { callOp, useMutateOp } from "@/lib/aws-client";
+import { callOp, OpError, useMutateOp, useRunOp } from "@/lib/aws-client";
 
-import { DEFAULT_ROLE, DEFAULT_RUNTIME, handlerFile, isReady, runtimeInfo, RUNTIMES } from "./runtimes";
+import {
+  DEFAULT_ROLE,
+  DEFAULT_ROLE_NAME,
+  DEFAULT_RUNTIME,
+  handlerFile,
+  isReady,
+  LAMBDA_TRUST_POLICY,
+  runtimeInfo,
+  RUNTIMES,
+} from "./runtimes";
 import { fileToBase64, makeZip, toBase64 } from "./zip";
 
 export type FnConfig = {
@@ -62,6 +71,7 @@ export function LambdaFunctions() {
     refetchInterval: (q) => (q.state.data?.some((f) => !isReady(f)) ? 1500 : false),
   });
   const create = useMutateOp("lambda", "CreateFunction");
+  const run = useRunOp();
   const del = useMutateOp("lambda", "DeleteFunction");
 
   const [creating, setCreating] = useState(false);
@@ -81,8 +91,23 @@ export function LambdaFunctions() {
     setHandler(runtimeInfo(r).handler);
   }
 
+  // The default role is only a name until something creates it, and a function needs a real one that trusts Lambda.
+  // Create it on first use (recorded, so a fixture replays it); any other failure is left for CreateFunction to report.
+  async function ensureDefaultRole() {
+    try {
+      await run("iam", "GetRole", { RoleName: DEFAULT_ROLE_NAME }, { record: false });
+    } catch (e) {
+      if (!(e instanceof OpError) || !e.awsName?.startsWith("NoSuchEntity")) return;
+      await run("iam", "CreateRole", {
+        RoleName: DEFAULT_ROLE_NAME,
+        AssumeRolePolicyDocument: LAMBDA_TRUST_POLICY,
+      }).catch(() => {});
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (role === DEFAULT_ROLE) await ensureDefaultRole();
     const b64 = zip ? await fileToBase64(zip) : toBase64(makeZip(handlerFile(runtime, handler), code));
     await create
       .mutateAsync({

@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { makeZip } from "../src/features/lambda/zip";
-import { expect, expectToast, test, uniq } from "./fixtures";
+import { ensureLambdaRole, expect, expectToast, LAMBDA_ROLE_ARN, test, uniq } from "./fixtures";
 
 // The emulator marks a function as updating a moment after an update call returns, and refuses an invoke until it is
 // active again, so the page can still say "Active" while the function is not. An invoke has no effect, so it is made
@@ -151,10 +151,11 @@ test("Lambda: the Logs tab shows runs started from the console and by an SNS sub
   const source = `def handler(event, context):\n    print("${marker}")\n    print('{"compact":{"a":1,"b":[2]}}')\n    print({"pyrepr": {"n": None, "ok": True}})\n    if event.get("fail"):\n        raise ValueError("planned failure")\n    return {"ok": True}\n`;
   let topicArn: string | undefined;
   try {
+    await ensureLambdaRole(call);
     await call("lambda", "CreateFunction", {
       FunctionName: fn,
       Runtime: "python3.12",
-      Role: "arn:aws:iam::000000000000:role/lambda-role",
+      Role: LAMBDA_ROLE_ARN,
       Handler: "index.handler",
       Code: { ZipFile: { $base64: Buffer.from(makeZip("index.py", source)).toString("base64") } },
     });

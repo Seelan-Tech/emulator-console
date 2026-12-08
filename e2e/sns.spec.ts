@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { makeZip } from "../src/features/lambda/zip";
-import { expect, expectToast, test, uniq } from "./fixtures";
+import { ensureLambdaRole, expect, expectToast, LAMBDA_ROLE_ARN, test, uniq } from "./fixtures";
 
 const typeInEditor = async (page: Page, text: string) => {
   await page.locator(".cm-content").first().click();
@@ -103,10 +103,11 @@ test("SNS: subscribing a function adds the permission, so a publish invokes it",
   const source = `def handler(event, context):\n    print("${marker}", event["Records"][0]["Sns"]["Message"])\n`;
   let topicArn: string | undefined;
   try {
+    await ensureLambdaRole(call);
     await call("lambda", "CreateFunction", {
       FunctionName: fn,
       Runtime: "python3.12",
-      Role: "arn:aws:iam::000000000000:role/lambda-role",
+      Role: LAMBDA_ROLE_ARN,
       Handler: "index.handler",
       Code: { ZipFile: { $base64: Buffer.from(makeZip("index.py", source)).toString("base64") } },
     });
@@ -167,10 +168,11 @@ test("SNS: subscription health flags a function and a queue that do not allow th
   let topicArn: string | undefined;
   let QueueUrl: string | undefined;
   try {
+    await ensureLambdaRole(call);
     await call("lambda", "CreateFunction", {
       FunctionName: fn,
       Runtime: "python3.12",
-      Role: "arn:aws:iam::000000000000:role/lambda-role",
+      Role: LAMBDA_ROLE_ARN,
       Handler: "index.handler",
       Code: { ZipFile: { $base64: Buffer.from(makeZip("index.py", source)).toString("base64") } },
     });

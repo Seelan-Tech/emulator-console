@@ -1,6 +1,12 @@
 import type { Language } from "@/components/code-editor";
 
-export const DEFAULT_ROLE = "arn:aws:iam::000000000000:role/lambda-role";
+export const DEFAULT_ROLE_NAME = "lambda-role";
+export const DEFAULT_ROLE = `arn:aws:iam::000000000000:role/${DEFAULT_ROLE_NAME}`;
+// Newer emulators check that the function's role exists and trusts Lambda, as AWS does.
+export const LAMBDA_TRUST_POLICY = JSON.stringify({
+  Version: "2012-10-17",
+  Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
+});
 
 type Runtime = { label: string; handler: string; ext: string; language: Language; code: string };
 
