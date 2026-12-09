@@ -1,11 +1,12 @@
 "use client";
-import { Boxes, Check, CircleHelp, Monitor, Moon, Search, Sun } from "lucide-react";
+import { Check, CircleHelp, Monitor, Moon, Search, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
 import { AboutDialog } from "@/components/about-dialog";
+import { BrandMark } from "@/components/brand-mark";
 import { CommandPalette } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,7 +53,7 @@ export function AppHeader({ docsUrl }: { docsUrl?: string }) {
     <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
       <div className="flex h-12 items-center gap-3 px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold">
-          <Boxes className="size-5 text-primary" />
+          <BrandMark className="size-6" />
           <span className="hidden sm:inline">Emulator Console</span>
         </Link>
         <button

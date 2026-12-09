@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
+- A new logo: a console prompt inside a replay arrow, in the header, the favicon and the README. The README has a new look, with a banner, screenshots and a feature list.
 - Bumped the AWS Emulator to 1.0.1111. It now checks a function's role the way AWS does: the role must exist and trust `lambda.amazonaws.com`, and it needs permission to write logs for the function to leave log events.
 
 ### Fixed
