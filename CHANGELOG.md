@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Bumped the AWS Emulator to 1.0.1111. It now checks a function's role the way AWS does: the role must exist and trust `lambda.amazonaws.com`, and it needs permission to write logs for the function to leave log events.
+
+### Fixed
+
+- **Create function** on a new emulator: the default role `lambda-role` was only a name, so the emulator (1.0.1111 and later) refused the function with "The role defined for the function cannot be assumed by Lambda". The console now creates `lambda-role` with a Lambda trust policy and permission to write logs when the default role is picked and does not exist yet. The step is recorded, so a fixture replays it.
+
 ## [0.5.0] - 2026-12-05
 
 ### Added
