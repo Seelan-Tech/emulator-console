@@ -45,11 +45,21 @@ export async function runFixtureOnTarget(o: {
       },
       { continueOnError: o.continueOnError },
     );
-    return (await one<FixtureRunRow>(
+    const finished = (await one<FixtureRunRow>(
       `update fixture_runs set status = $2, results = $3, finished_at = ${NOW} where id = $1 returning *`,
       // results are numbered by the step's place in the fixture, also when a resume skipped some
       [run!.id, outcome.status, JSON.stringify(outcome.results.map((r) => ({ ...r, index: plan[r.index]! })))],
     ))!;
+    // The baseline run by hand, in full, puts back what a restart lost: the banner has nothing left to say. Not for
+    // the automatic replay, whose banner reports the result, nor for a restart noticed after this run began.
+    const restored = o.trigger === "manual" && o.fromStep === undefined && finished.status === "succeeded";
+    if (restored)
+      await one(
+        `update targets set restart_acknowledged_at = ${NOW}
+         where id = $1 and baseline_fixture_id = $2 and restarted_at <= $3`,
+        [o.target.id, o.fixture.id, finished.started_at],
+      );
+    return finished;
   } catch (e) {
     await one(`update fixture_runs set status = 'failed', finished_at = ${NOW} where id = $1`, [run!.id]);
     throw e;

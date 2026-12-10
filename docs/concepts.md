@@ -41,6 +41,8 @@ The emulator forgets everything when it restarts. For a target that reads the em
 2. If the target has a **baseline fixture** and **automatic replay** is on, the console waits for the emulator to answer and replays the baseline. The banner shows progress and then "state restored", or the step that failed.
 3. Otherwise the banner offers **Replay "<baseline>"**, or **Choose a baseline** if there is none yet.
 
+The banner stays until you **Dismiss** it or replay the baseline. Running the baseline fixture from anywhere else in the console, all of its steps and with success, clears it too. Running other fixtures does not.
+
 A target with static credentials cannot detect restarts, because its keys never change from the console's point of view. You can still replay the baseline by hand.
 
 ## Activity log
