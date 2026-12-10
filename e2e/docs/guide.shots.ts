@@ -409,8 +409,11 @@ test("user guide screenshots", async ({ page, target, call }) => {
     await shot(page, "kinesis-streams", theme);
     await page.goto(`${base}/kinesis/${stream}`);
     await page.getByLabel("Shard", { exact: true }).selectOption("shardId-000000000000");
-    await page.getByRole("button", { name: "Read", exact: true }).click();
-    await expect(page.getByTestId("records")).toBeVisible();
+    // the stream's function reads the same shard, so a read can be refused as too frequent: press Read again
+    await expect(async () => {
+      await page.getByRole("button", { name: "Read", exact: true }).click();
+      await expect(page.getByTestId("records")).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
     await settle(page);
     // the read section is the picture: scroll it to the top of the page
     await page.getByRole("region", { name: "Read records" }).evaluate((e) => e.scrollIntoView({ block: "start" }));
