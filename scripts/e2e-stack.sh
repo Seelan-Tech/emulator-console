@@ -24,6 +24,9 @@ esac
 project="ec-e2e-$mode"
 export EMU_PORT=$((9300 + offset)) CONSOLE_PORT=$((3100 + offset))
 export EMU_STATE_DIR="${E2E_STATE_ROOT:-$PWD/.e2e}/$mode"
+# Their own image tags: with the same ones as your stack, a build here would make your next `docker compose up`
+# recreate your emulator (and lose its state) with whatever this build produced.
+export EMU_IMAGE="aws-emulator:e2e" CONSOLE_IMAGE="emulator-console:e2e"
 compose=(docker compose -p "$project")
 
 case "$cmd" in
