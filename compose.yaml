@@ -13,7 +13,7 @@ services:
     build:
       context: ./docker
       dockerfile: emulator.Dockerfile
-    image: aws-emulator
+    image: ${EMU_IMAGE:-aws-emulator}
     user: "1000"
     # The emulator derives ~/.aws/emulator from $HOME; mirror the host path so the files it writes
     # (and the paths it logs) are the same ones the host CLI reads.
@@ -34,7 +34,7 @@ services:
       context: .
       args:
         GIT_SHA: ${GIT_SHA:-} # optional: GIT_SHA=$(git rev-parse HEAD) docker compose up -d --build
-    image: emulator-console
+    image: ${CONSOLE_IMAGE:-emulator-console}
     depends_on:
       emulator:
         condition: service_started
