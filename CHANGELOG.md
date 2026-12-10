@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-09
+
 ### Changed
 
 - A new logo: a console prompt inside a replay arrow, in the header, the favicon and the README. The README has a new look, with a banner, screenshots and a feature list.
@@ -115,7 +117,8 @@ All notable changes to this project are documented here. The format is based on
 - Docker Compose stack: the emulator (pinned to a version and verified against AWS's signature, telemetry off by default) and the console, with its data in a SQLite file.
 - User guide in `docs/`.
 
-[Unreleased]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.2.0...v0.3.0
