@@ -13,6 +13,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Fixed
 
+- **Read records** on a Kinesis shard that something else is reading too (a function trigger) could fail with "Rate exceeded for shard": emulator 1.0.1111 limits reads as AWS does. The page now waits and tries again, and explains itself if the shard stays busy.
 - **Create function** on a new emulator: the default role `lambda-role` was only a name, so the emulator (1.0.1111 and later) refused the function with "The role defined for the function cannot be assumed by Lambda". The console now creates `lambda-role` with a Lambda trust policy and permission to write logs when the default role is picked and does not exist yet. The step is recorded, so a fixture replays it.
 
 ## [0.5.0] - 2026-12-05

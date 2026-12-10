@@ -44,6 +44,8 @@ The ARN has a copy button, and streams are in the [command palette](../command-p
 
 Each record shows its sequence number, partition key, arrival time and size, and its data decoded: JSON is indented, text is shown as it is, and bytes that are not text are shown as base64 with a **binary** note. **Show data as: Base64** shows every record as it travelled. Data over 10 000 characters is cut on screen; its **Copy** button copies all of it. **Next** reads on from where the page ended; a shard iterator lasts five minutes, after which the page says to read again.
 
+A shard answers only a few reads a second. If something else is reading the same one, such as a function's trigger, a read can be refused: the page tries again by itself, and says so if the shard stays busy.
+
 **Reading does not use the records up.** They stay until the retention ends, so you can read them again from the start. Reading is not recorded as a [fixture](../fixtures.md) step; putting records is (and **Check** warns that a replay sends them again).
 
 ## Shards

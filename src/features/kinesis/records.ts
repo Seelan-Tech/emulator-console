@@ -170,3 +170,27 @@ export function hashShare(s: Shard): string {
 // Open shards first, in order, then the closed ones.
 export const sortShards = (shards: Shard[]) =>
   [...shards].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || a.ShardId.localeCompare(b.ShardId));
+
+// A shard answers only a few reads a second (as on AWS, and the emulator enforces it since after 1.0.1046), so a read
+// made while something else is reading the same shard, such as a Lambda trigger, can be refused. Waiting helps.
+export const THROTTLE_DELAYS = [300, 700, 1500];
+export const THROTTLED_MESSAGE =
+  "This shard is being read too often: something else, such as a Lambda trigger, may be reading it as well. Try again in a moment.";
+
+export const isThrottled = (e: unknown) =>
+  (e as { awsName?: string } | null)?.awsName === "ProvisionedThroughputExceededException";
+
+export async function retryThrottled<T>(
+  call: () => Promise<T>,
+  wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (e) {
+      const delay = THROTTLE_DELAYS[attempt];
+      if (delay === undefined || !isThrottled(e)) throw e;
+      await wait(delay);
+    }
+  }
+}

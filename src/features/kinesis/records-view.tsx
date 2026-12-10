@@ -15,9 +15,12 @@ import {
   decodeData,
   encodeData,
   isOpen,
+  isThrottled,
   iteratorInput,
   putPlan,
+  retryThrottled,
   type Start,
+  THROTTLED_MESSAGE,
   validateCopies,
   validateHashKey,
   validateLimit,
@@ -211,13 +214,15 @@ function ReadRecords({ stream }: { stream: string }) {
 
   // Reads are calls like any other, but never recorded: reading does not change the stream.
   async function getRecords(iterator: string, shardId: string) {
-    const r = await callOp<{ Records?: Rec[]; NextShardIterator?: string; MillisBehindLatest?: number }>(
-      tid,
-      "kinesis",
-      "GetRecords",
-      { ShardIterator: iterator, Limit: Number(limit) },
-      region,
-      { bytes: "base64" },
+    const r = await retryThrottled(() =>
+      callOp<{ Records?: Rec[]; NextShardIterator?: string; MillisBehindLatest?: number }>(
+        tid,
+        "kinesis",
+        "GetRecords",
+        { ShardIterator: iterator, Limit: Number(limit) },
+        region,
+        { bytes: "base64" },
+      ),
     );
     setPage({ records: r.Records ?? [], next: r.NextShardIterator, behind: r.MillisBehindLatest, shard: shardId });
   }
@@ -228,17 +233,13 @@ function ReadRecords({ stream }: { stream: string }) {
     setBusy(true);
     setError(null);
     try {
-      const { ShardIterator } = await callOp<{ ShardIterator?: string }>(
-        tid,
-        "kinesis",
-        "GetShardIterator",
-        it.input,
-        region,
+      const { ShardIterator } = await retryThrottled(() =>
+        callOp<{ ShardIterator?: string }>(tid, "kinesis", "GetShardIterator", it.input, region),
       );
       if (!ShardIterator) throw new Error("The emulator returned no shard iterator");
       await getRecords(ShardIterator, chosen);
     } catch (e) {
-      setError((e as Error).message);
+      setError(isThrottled(e) ? THROTTLED_MESSAGE : (e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -254,7 +255,9 @@ function ReadRecords({ stream }: { stream: string }) {
       setError(
         /expired/i.test((e as Error).message)
           ? "The iterator expired (they last 5 minutes). Read again from where you want to start."
-          : (e as Error).message,
+          : isThrottled(e)
+            ? THROTTLED_MESSAGE
+            : (e as Error).message,
       );
     } finally {
       setBusy(false);

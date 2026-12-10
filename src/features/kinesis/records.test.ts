@@ -11,7 +11,9 @@ import {
   isOpen,
   iteratorInput,
   putPlan,
+  retryThrottled,
   sortShards,
+  THROTTLE_DELAYS,
   toBase64,
   validateCopies,
   validateHashKey,
@@ -156,4 +158,37 @@ test("shards: closed ones have an end, children are found from their parents, ha
     "50% – 100%",
   );
   assert.equal(hashShare({ ShardId: "c" }), "–");
+});
+
+const throttled = Object.assign(new Error("Rate exceeded"), { awsName: "ProvisionedThroughputExceededException" });
+
+test("a throttled call waits longer each time and returns the first success", async () => {
+  const waits: number[] = [];
+  let tries = 0;
+  const out = await retryThrottled(
+    async () => {
+      if (++tries < 3) throw throttled;
+      return "ok";
+    },
+    async (ms) => waits.push(ms),
+  );
+  assert.equal(out, "ok");
+  assert.deepEqual(waits, THROTTLE_DELAYS.slice(0, 2));
+});
+
+test("it gives up after the last wait, and does not retry any other error", async () => {
+  let tries = 0;
+  const run = (e: Error) =>
+    retryThrottled(
+      async () => {
+        tries++;
+        throw e;
+      },
+      async () => {},
+    );
+  await assert.rejects(run(throttled), /Rate exceeded/);
+  assert.equal(tries, THROTTLE_DELAYS.length + 1);
+  tries = 0;
+  await assert.rejects(run(new Error("boom")), /boom/);
+  assert.equal(tries, 1);
 });

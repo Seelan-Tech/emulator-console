@@ -434,6 +434,24 @@ describe("Records tab", () => {
     expect(sent(fetch, "GetRecords")[1]!.body).toEqual({ ShardIterator: "it-2", Limit: 10 });
   });
 
+  test("a throttled read is tried again, and says why if the shard stays busy", async () => {
+    let refusals = 1;
+    const refused = () => opFail("ProvisionedThroughputExceededException", "Rate exceeded for shard", 400);
+    const fetch = routes([
+      ["/kinesis/GetShardIterator", () => (refusals-- > 0 ? refused() : opOk({ ShardIterator: "it-1" }))],
+      ["/kinesis/GetRecords", () => opOk({ Records: [], NextShardIterator: "it-2" })],
+    ]);
+    renderApp(<KinesisStreamView stream="orders" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Read" }));
+    expect(await screen.findByText("No records in this range.")).toBeInTheDocument();
+    expect(sent(fetch, "GetShardIterator")).toHaveLength(2);
+
+    refusals = Infinity;
+    await userEvent.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByRole("alert", {}, { timeout: 5000 })).toHaveTextContent(/read too often/);
+    expect(sent(fetch, "GetShardIterator")).toHaveLength(6); // the first try and three more
+  }, 10_000);
+
   test("an expired iterator says to read again", async () => {
     routes([
       ["/kinesis/GetShardIterator", opOk({ ShardIterator: "it-1" })],
