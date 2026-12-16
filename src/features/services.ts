@@ -45,7 +45,7 @@ export const SERVICES: ServiceMeta[] = [
   { id: "iam", label: "IAM", group: "Security", icon: Shield },
   { id: "sts", label: "STS", group: "Security", icon: KeyRound },
   { id: "ssm", label: "SSM", group: "Management", icon: Settings2 },
-  { id: "logs", label: "CloudWatch Logs", group: "Management", icon: ScrollText },
+  { id: "logs", label: "CloudWatch Logs", group: "Management", icon: ScrollText, native: "logs" },
   { id: "cloudformation", label: "CloudFormation", group: "Management", icon: Layers },
 ];
 
