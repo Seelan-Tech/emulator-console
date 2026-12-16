@@ -26,6 +26,7 @@ test("main screens have no serious accessibility violations", async ({ page, tar
     ["EventBridge default bus", `${target.base}/eventbridge/default`],
     ["Step Functions", `${target.base}/sfn`],
     ["Secrets Manager", `${target.base}/secrets`],
+    ["CloudWatch Logs", `${target.base}/logs`],
     ["operations", `${target.base}/s/ssm`],
     ["fixtures", `/fixtures`],
     ["activity", `/activity`],
@@ -74,6 +75,35 @@ test("a Kinesis stream's tabs are accessible, with records on screen", async ({ 
     expect(found).toEqual([]);
   } finally {
     await call("kinesis", "DeleteStream", { StreamName: name });
+  }
+});
+
+test("a log group's tabs are accessible, with events on screen", async ({ page, target, call }) => {
+  const group = uniq("e2e-lg");
+  await call("logs", "CreateLogGroup", { logGroupName: group });
+  await call("logs", "CreateLogStream", { logGroupName: group, logStreamName: "s1" });
+  await call("logs", "PutLogEvents", {
+    logGroupName: group,
+    logStreamName: "s1",
+    logEvents: [
+      { timestamp: Date.now(), message: '{"level":"ERROR","msg":"boom"}' },
+      { timestamp: Date.now(), message: "[WARN] slow" },
+    ],
+  });
+  try {
+    const found: string[] = [];
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${target.base}/logs/detail?name=${encodeURIComponent(group)}`);
+      await expect(page.getByTestId("log-event")).toHaveCount(2);
+      for (const tab of [/^Events/, /^Streams/, /^Send events/, /^Settings/]) {
+        await page.getByRole("tab", { name: tab }).click();
+        found.push(...(await violations(page)).map((v) => `[${theme}] ${String(tab)}: ${v}`));
+      }
+    }
+    expect(found).toEqual([]);
+  } finally {
+    await call("logs", "DeleteLogGroup", { logGroupName: group });
   }
 });
 

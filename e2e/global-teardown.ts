@@ -82,6 +82,14 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       leaks.push(`secret ${s}`);
       await call("secretsmanager", "DeleteSecret", { SecretId: s, ForceDeleteWithoutRecovery: true });
     }
+    for (const g of mine(
+      (await call<{ logGroups?: { logGroupName?: string }[] }>("logs", "DescribeLogGroups"))?.logGroups?.map(
+        (x) => x.logGroupName,
+      ),
+    )) {
+      leaks.push(`log group ${g}`);
+      await call("logs", "DeleteLogGroup", { logGroupName: g });
+    }
   } finally {
     await ctx.dispose();
   }

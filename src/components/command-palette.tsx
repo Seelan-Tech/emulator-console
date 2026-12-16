@@ -13,6 +13,7 @@ import {
   fixtureItems,
   functionItems,
   GROUP_ORDER,
+  logGroupItems,
   navigationItems,
   operationItems,
   type PaletteItem,
@@ -127,6 +128,11 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     () => swallow(callOp<{ SecretList?: { Name?: string }[] }>(tid!, "secretsmanager", "ListSecrets", {}, region)),
     !!tid,
   );
+  const logGroups = useScoped(
+    "log-groups",
+    () => swallow(callOp<{ logGroups?: { logGroupName?: string }[] }>(tid!, "logs", "DescribeLogGroups", {}, region)),
+    !!tid,
+  );
   const ops = useQuery({
     queryKey: ["palette", "operations"],
     queryFn: () => api<Record<string, string[]>>("/api/operations"),
@@ -150,6 +156,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             ...functionItems(tid, names(fns.data?.Functions?.map((f) => f.FunctionName))),
             ...topicItems(tid, names(topics.data?.Topics?.map((t) => t.TopicArn))),
             ...secretItems(tid, names(secrets.data?.SecretList?.map((s) => s.Name))),
+            ...logGroupItems(tid, names(logGroups.data?.logGroups?.map((g) => g.logGroupName))),
             ...operationItems(tid, ops.data ?? {}),
           ]
         : []),
@@ -167,6 +174,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     fns.data,
     topics.data,
     secrets.data,
+    logGroups.data,
     ops.data,
   ]);
 
@@ -209,7 +217,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     open &&
     !!tid &&
     query.trim().length > 0 &&
-    [buckets, tables, queues, streams, fns, topics, secrets].some((q) => q.isLoading);
+    [buckets, tables, queues, streams, fns, topics, secrets, logGroups].some((q) => q.isLoading);
   let lastGroup = "";
 
   return (
