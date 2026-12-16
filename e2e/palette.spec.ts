@@ -15,7 +15,9 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
 }) => {
   const bucket = uniq("pal-bkt"),
     table = uniq("pal-tbl"),
-    topic = uniq("pal-top");
+    topic = uniq("pal-top"),
+    logGroup = `${uniq("pal-lg")}/web`;
+  await call("logs", "CreateLogGroup", { logGroupName: logGroup });
   await call("s3", "CreateBucket", { Bucket: bucket });
   await call("dynamodb", "CreateTable", {
     TableName: table,
@@ -75,6 +77,12 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/sns/${topic}$`));
 
+    await open(page);
+    await page.getByLabel("Search").fill(logGroup);
+    await expect(options(page).first()).toContainText("Log group");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/logs\/detail\?name=pal-lg-/);
+
     // any operation of any service, grouped separately
     await open(page);
     await page.getByLabel("Search").fill("ssm.PutPar");
@@ -127,5 +135,6 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     await call("s3", "DeleteBucket", { Bucket: bucket }).catch(() => {});
     await deleteTableReliably(call, table);
     await call("sns", "DeleteTopic", { TopicArn }).catch(() => {});
+    await call("logs", "DeleteLogGroup", { logGroupName: logGroup }).catch(() => {});
   }
 });
