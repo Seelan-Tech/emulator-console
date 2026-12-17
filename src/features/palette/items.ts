@@ -152,6 +152,8 @@ export const secretItems = (tid: string, names: string[]) =>
   names.map((n) => resource(tid, "Secret", n, `secrets/detail?name=${encodeURIComponent(n)}`));
 export const logGroupItems = (tid: string, names: string[]) =>
   names.map((n) => resource(tid, "Log group", n, `logs/detail?name=${encodeURIComponent(n)}`));
+export const parameterItems = (tid: string, names: string[]) =>
+  names.map((n) => resource(tid, "SSM parameter", n, `ssm/detail?name=${encodeURIComponent(n)}`));
 
 export function operationItems(tid: string, ops: Record<string, string[]>): PaletteItem[] {
   const out: PaletteItem[] = [];

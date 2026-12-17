@@ -10,11 +10,11 @@ import { Input, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { callOp } from "@/lib/aws-client";
+import { fetchPages } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 
 import { formatJsonLine } from "../lambda/logs";
 import { eventLevel, eventsAsText, filterRequest, type LogEvent, WINDOWS } from "./logic";
-import { fetchPages } from "./paging";
 import { useLogStreams } from "./streams-tab";
 
 type Page = { events?: LogEvent[]; nextToken?: string };

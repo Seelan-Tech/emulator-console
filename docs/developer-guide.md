@@ -45,6 +45,7 @@ Each service screen is a folder under `src/features`, with its routes under `src
 | --- | --- | --- |
 | `s3`, `dynamodb`, `sqs`, `sns`, `lambda`, `secrets` | The service screens | [`docs/services`](services/s3.md) |
 | `eventbridge` | Buses, rules and their targets, with the delivery check | [EventBridge](services/eventbridge.md) |
+| `ssm` | SSM Parameter Store: the path tree, parameters, versions and labels, tags | [Parameter Store](services/parameter-store.md) |
 | `logs` | CloudWatch Logs: groups, events with filter patterns, streams, sending events, retention and tags | [CloudWatch Logs](services/cloudwatch-logs.md) |
 | `kinesis` | Streams, records, shards, consumers and settings | [Kinesis](services/kinesis.md) |
 | `sfn` | State machines, executions, the diagram, and `sfn/designer` (the canvas, Code and Config views, Test and Run) | [Step Functions](services/step-functions.md) |
