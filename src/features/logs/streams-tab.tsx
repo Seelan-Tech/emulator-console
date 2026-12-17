@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { callOp, useMutateOp } from "@/lib/aws-client";
+import { fetchPages } from "@/lib/paging";
 import { timeAgo } from "@/lib/utils";
-
-import { fetchPages } from "./paging";
 
 export type LogStream = {
   logStreamName?: string;

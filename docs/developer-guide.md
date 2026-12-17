@@ -45,6 +45,7 @@ Each service screen is a folder under `src/features`, with its routes under `src
 | --- | --- | --- |
 | `s3`, `dynamodb`, `sqs`, `sns`, `lambda`, `secrets` | The service screens | [`docs/services`](services/s3.md) |
 | `eventbridge` | Buses, rules and their targets, with the delivery check | [EventBridge](services/eventbridge.md) |
+| `ssm` | SSM Parameter Store: the path tree, parameters, versions and labels, tags | [Parameter Store](services/parameter-store.md) |
 | `logs` | CloudWatch Logs: groups, events with filter patterns, streams, sending events, retention and tags | [CloudWatch Logs](services/cloudwatch-logs.md) |
 | `kinesis` | Streams, records, shards, consumers and settings | [Kinesis](services/kinesis.md) |
 | `sfn` | State machines, executions, the diagram, and `sfn/designer` (the canvas, Code and Config views, Test and Run) | [Step Functions](services/step-functions.md) |
@@ -140,7 +141,7 @@ Run it again after changing the file. When a CI job is added or renamed, update 
 
 ## The base image and its security patches
 
-`.trivyignore` accepts the libpam (CVE-2025-6020), zstd (CVE-2026-124851), zlib (CVE-2026-85091), util-linux (CVE-2026-53613) and glibc (CVE-2026-136270) findings until 2026-12-31 (`exp:`), because `node:24-slim` still ships the vulnerable versions and the Image scan in CI fails on them otherwise. After the date the scan fails again, which is the reminder. The daily `Base image watch` workflow (`.github/workflows/base-image-watch.yml`, which runs `scripts/check-base-image.sh`) opens an issue once the base image has every fix: delete the lines in a small PR then. Run the script yourself to check at any time; it needs Docker and reports with its exit code (0 all fixed, 1 not yet, 2 could not check, 3 nothing left to watch). An exception like this should always expire and have something that tells you.
+`.trivyignore` accepts the libpam (CVE-2025-6020), zstd (CVE-2026-124851), zlib (CVE-2026-85091), util-linux (CVE-2026-53613), glibc (CVE-2026-136270) and shadow-utils (CVE-2026-150246) findings until 2026-12-31 (`exp:`), because `node:24-slim` still ships the vulnerable versions and the Image scan in CI fails on them otherwise. After the date the scan fails again, which is the reminder. The daily `Base image watch` workflow (`.github/workflows/base-image-watch.yml`, which runs `scripts/check-base-image.sh`) opens an issue once the base image has every fix: delete the lines in a small PR then. Run the script yourself to check at any time; it needs Docker and reports with its exit code (0 all fixed, 1 not yet, 2 could not check, 3 nothing left to watch). An exception like this should always expire and have something that tells you.
 
 ## Updating the AWS Emulator
 

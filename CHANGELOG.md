@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Added
 
+- An **SSM Parameter Store** screen: parameters browsed by path as folders, search, create (`String`, `StringList`, `SecureString`), a value that stays hidden until revealed, new versions, history with labels, tags and deletion. Parameters are in the command palette. [Guide](docs/services/parameter-store.md).
 - A **CloudWatch Logs** screen: log groups with their retention, the events of a group (filter patterns, a time window, one stream or all, auto-refresh, coloured levels, formatted JSON), streams, **Send events**, tags and deletion. A Lambda function's group links back to the function, and log groups are in the command palette. [Guide](docs/services/cloudwatch-logs.md).
 
 ## [0.5.1] - 2026-12-09

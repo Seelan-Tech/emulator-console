@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Does the Dockerfile's base image have Debian's security fixes yet? Until it does, .trivyignore accepts those CVEs
-# (libpam, libzstd1, zlib1g, libmount1, libc-bin) for a while; once the base image has all of them, those lines can go.
+# (libpam, libzstd1, zlib1g, libmount1, libc-bin, login, passwd) for a while; once the base image has all of them, those lines can go.
 #
 #   scripts/check-base-image.sh [image]
 #
@@ -16,6 +16,8 @@ fixes=(
   "zlib1g 1:1.2.13.dfsg-1+deb12u1"     # CVE-2026-85091
   "libmount1 2.38.1-5+deb12u4"         # CVE-2026-53613 (util-linux: also bsdutils)
   "libc-bin 2.36-9+deb12u15"           # CVE-2026-136270 (glibc: also libc6)
+  "login 1:4.13.1+dfsg1-0+deb12u1"     # CVE-2026-150246 (shadow-utils: also passwd)
+  "passwd 1:4.13.1+dfsg1-0+deb12u1"    # CVE-2026-150246
 )
 
 dockerfile="${DOCKERFILE:-Dockerfile}"

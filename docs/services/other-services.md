@@ -3,7 +3,7 @@
 ![The operation list for a service](../images/operations.png#gh-light-mode-only)
 ![The operation list for a service](../images/operations-dark.png#gh-dark-mode-only)
 
-Every service the emulator supports is in the sidebar: EC2, KMS, IAM, STS, SSM and CloudFormation, plus the ten with their own screens (the [EventBridge](eventbridge.md), [Kinesis](kinesis.md) and [Step Functions](step-functions.md) screens are three of them, and [CloudWatch Logs](cloudwatch-logs.md) is another). Choosing a service without a screen opens its **All operations** list; **Search operations** narrows it (the [command palette](../command-palette.md) can jump straight to any operation too).
+Every service the emulator supports is in the sidebar: EC2, KMS, IAM, STS and CloudFormation, plus the eleven with their own screens (the [EventBridge](eventbridge.md), [Kinesis](kinesis.md) and [Step Functions](step-functions.md) screens are three of them, [CloudWatch Logs](cloudwatch-logs.md) and [SSM Parameter Store](parameter-store.md) are others). Choosing a service without a screen opens its **All operations** list; **Search operations** narrows it (the [command palette](../command-palette.md) can jump straight to any operation too).
 
 ## Running an operation
 

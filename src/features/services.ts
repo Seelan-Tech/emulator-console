@@ -44,7 +44,7 @@ export const SERVICES: ServiceMeta[] = [
   { id: "kms", label: "KMS", group: "Security", icon: KeySquare },
   { id: "iam", label: "IAM", group: "Security", icon: Shield },
   { id: "sts", label: "STS", group: "Security", icon: KeyRound },
-  { id: "ssm", label: "SSM", group: "Management", icon: Settings2 },
+  { id: "ssm", label: "SSM", group: "Management", icon: Settings2, native: "ssm" },
   { id: "logs", label: "CloudWatch Logs", group: "Management", icon: ScrollText, native: "logs" },
   { id: "cloudformation", label: "CloudFormation", group: "Management", icon: Layers },
 ];

@@ -8,3 +8,5 @@ CVE-2026-85091 exp:2026-12-31
 # Found 2026-12-10 (util-linux in bsdutils and libmount1, glibc in libc-bin and libc6); Debian has fixes, node:24-slim not yet.
 CVE-2026-53613 exp:2026-12-31
 CVE-2026-136270 exp:2026-12-31
+# Found 2026-12-17 (shadow-utils in login and passwd); Debian has a fix, node:24-slim not yet.
+CVE-2026-150246 exp:2026-12-31

@@ -1,6 +1,6 @@
 name: Base image watch
 
-# .trivyignore accepts the libpam, zstd and zlib CVEs (with an expiry) because node:24-slim has not shipped Debian's
+# .trivyignore accepts the libpam, zstd, zlib, util-linux, glibc and shadow-utils CVEs (with an expiry) because node:24-slim has not shipped Debian's
 # fixes yet. This opens an issue once the base image has all of them, so the entries can be deleted.
 
 on:
@@ -42,7 +42,7 @@ jobs:
             exit 0
           fi
           gh issue create --title "$title" --body "$(cat <<'BODY'
-          The base image of the Dockerfile now ships Debian's fixes for libpam (CVE-2025-6020), zstd (CVE-2026-124851) and zlib (CVE-2026-85091), so the entries that accept them in `.trivyignore` are no longer needed.
+          The base image of the Dockerfile now ships Debian's fixes for libpam (CVE-2025-6020), zstd (CVE-2026-124851), zlib (CVE-2026-85091), util-linux (CVE-2026-53613), glibc (CVE-2026-136270) and shadow-utils (CVE-2026-150246), so the entries that accept them in `.trivyignore` are no longer needed.
 
           - Delete those lines from `.trivyignore` in a small PR, and let the Image scan confirm it passes without them.
 

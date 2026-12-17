@@ -8,6 +8,7 @@ import {
   logGroupItems,
   navigationItems,
   operationItems,
+  parameterItems,
   pushRecent,
   queueItems,
   rank,
@@ -45,6 +46,7 @@ test("resources link to their screens, with names encoded", () => {
     "/t/t1/sqs/jobs.fifo",
   );
   assert.equal(secretItems(T, ["app/db"])[0]!.href, "/t/t1/secrets/detail?name=app%2Fdb");
+  assert.equal(parameterItems(T, ["/app/db"])[0]!.href, "/t/t1/ssm/detail?name=%2Fapp%2Fdb");
   assert.equal(logGroupItems(T, ["/aws/lambda/f"])[0]!.href, "/t/t1/logs/detail?name=%2Faws%2Flambda%2Ff");
   assert.equal(operationItems(T, { ssm: ["PutParameter"] })[0]!.href, "/t/t1/s/ssm/PutParameter");
 });

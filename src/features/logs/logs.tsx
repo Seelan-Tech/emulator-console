@@ -20,10 +20,10 @@ import { Input, Label, Select } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { callOp, useMutateOp } from "@/lib/aws-client";
+import { fetchPages } from "@/lib/paging";
 import { formatBytes, timeAgo } from "@/lib/utils";
 
 import { logGroupHref, RETENTION_DAYS, retentionLabel, validateGroupName } from "./logic";
-import { fetchPages } from "./paging";
 
 export type LogGroup = {
   logGroupName?: string;

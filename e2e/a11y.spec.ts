@@ -27,6 +27,7 @@ test("main screens have no serious accessibility violations", async ({ page, tar
     ["Step Functions", `${target.base}/sfn`],
     ["Secrets Manager", `${target.base}/secrets`],
     ["CloudWatch Logs", `${target.base}/logs`],
+    ["Parameter Store", `${target.base}/ssm`],
     ["operations", `${target.base}/s/ssm`],
     ["fixtures", `/fixtures`],
     ["activity", `/activity`],
@@ -104,6 +105,40 @@ test("a log group's tabs are accessible, with events on screen", async ({ page, 
     expect(found).toEqual([]);
   } finally {
     await call("logs", "DeleteLogGroup", { logGroupName: group });
+  }
+});
+
+test("a parameter's tabs are accessible", async ({ page, target, call }) => {
+  const name = `/${uniq("e2e-ssm")}/db/host`;
+  await call("ssm", "PutParameter", { Name: name, Type: "String", Value: '{"a":1}', Description: "d" });
+  await call("ssm", "PutParameter", { Name: name, Type: "String", Value: "b", Overwrite: true });
+  await call("ssm", "AddTagsToResource", {
+    ResourceType: "Parameter",
+    ResourceId: name,
+    Tags: [{ Key: "k", Value: "v" }],
+  });
+  try {
+    const found: string[] = [];
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const path of [
+        `${target.base}/ssm`,
+        `${target.base}/ssm?path=${encodeURIComponent(name.split("/").slice(0, 2).join("/"))}`,
+      ]) {
+        await page.goto(path);
+        await page.waitForLoadState("networkidle");
+        found.push(...(await violations(page)).map((v) => `[${theme}] list: ${v}`));
+      }
+      await page.goto(`${target.base}/ssm/detail?name=${encodeURIComponent(name)}`);
+      await expect(page.getByTestId("parameter-value")).toBeVisible();
+      for (const tab of [/^Value/, /^History/, /^Tags/, /^Delete/]) {
+        await page.getByRole("tab", { name: tab }).click();
+        found.push(...(await violations(page)).map((v) => `[${theme}] ${String(tab)}: ${v}`));
+      }
+    }
+    expect(found).toEqual([]);
+  } finally {
+    await call("ssm", "DeleteParameter", { Name: name });
   }
 });
 

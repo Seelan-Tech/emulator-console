@@ -90,6 +90,14 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       leaks.push(`log group ${g}`);
       await call("logs", "DeleteLogGroup", { logGroupName: g });
     }
+    // parameter names start with a slash: /e2e-…/app
+    const params = (
+      await call<{ Parameters?: { Name?: string }[] }>("ssm", "DescribeParameters", { MaxResults: 50 })
+    )?.Parameters?.map((x) => x.Name);
+    for (const n of (params ?? []).filter((n): n is string => !!n && PREFIX.test(n.replace(/^\//, "")))) {
+      leaks.push(`ssm parameter ${n}`);
+      await call("ssm", "DeleteParameter", { Name: n });
+    }
   } finally {
     await ctx.dispose();
   }
