@@ -1,7 +1,7 @@
 "use client";
 import { KeyRound, Plus } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { CodeEditor } from "@/components/code-editor";
@@ -42,16 +42,18 @@ const NOUN: Record<Kind, string> = { role: "role", user: "user", group: "group",
 
 export function IamHome({ tab: rawTab }: { tab?: string }) {
   const { tid } = useTarget();
-  const router = useRouter();
   const pathname = usePathname();
-  const tab = tabOf(rawTab);
+  const params = useSearchParams();
+  // The tab lives in the URL, but a click only rewrites it in place: asking
+  // the server for the page again on every tab would blank the title for a moment.
+  const tab = tabOf(params.get("tab") ?? rawTab);
   return (
     <div className="mx-auto w-full max-w-5xl p-6">
       <PageHeader
         title="IAM"
         description="Who can do what: roles, users, groups and the policies that grant permissions."
       />
-      <Tabs value={tab} onValueChange={(v) => router.replace(`${pathname}?tab=${v}`)}>
+      <Tabs value={tab} onValueChange={(v) => window.history.replaceState(null, "", `${pathname}?tab=${v}`)}>
         <TabsList>
           <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="users">Users</TabsTrigger>
