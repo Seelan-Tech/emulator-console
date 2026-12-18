@@ -155,6 +155,15 @@ export const logGroupItems = (tid: string, names: string[]) =>
 export const parameterItems = (tid: string, names: string[]) =>
   names.map((n) => resource(tid, "SSM parameter", n, `ssm/detail?name=${encodeURIComponent(n)}`));
 
+export const iamItems = (
+  tid: string,
+  found: { kind: "role" | "user" | "group" | "policy"; name: string; id?: string }[],
+) =>
+  found.map((e) => {
+    const noun = e.kind === "policy" ? "IAM policy" : `IAM ${e.kind}`;
+    return resource(tid, noun, e.name, `iam/detail?kind=${e.kind}&name=${encodeURIComponent(e.id ?? e.name)}`);
+  });
+
 export function operationItems(tid: string, ops: Record<string, string[]>): PaletteItem[] {
   const out: PaletteItem[] = [];
   for (const s of SERVICES)

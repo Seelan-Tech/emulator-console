@@ -6,7 +6,7 @@ import type { Expectation } from "./schemas";
 // Assertions on a step's response (`expect`). Pure: the replay engine, the check and the tests share it.
 
 // Services whose responses can hold secret values: a failure there never quotes what the response held.
-const HIDDEN = new Set(["secretsmanager", "ssm", "kms"]);
+const HIDDEN = new Set(["secretsmanager", "ssm", "kms", "iam"]);
 const SHOW = 120;
 
 const clip = (s: string) => (s.length > SHOW ? `${s.slice(0, SHOW)}…` : s);

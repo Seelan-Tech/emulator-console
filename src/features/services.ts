@@ -42,7 +42,7 @@ export const SERVICES: ServiceMeta[] = [
   { id: "ec2", label: "EC2", group: "Compute", icon: Server },
   { id: "secretsmanager", label: "Secrets Manager", group: "Security", icon: Lock, native: "secrets" },
   { id: "kms", label: "KMS", group: "Security", icon: KeySquare },
-  { id: "iam", label: "IAM", group: "Security", icon: Shield },
+  { id: "iam", label: "IAM", group: "Security", icon: Shield, native: "iam" },
   { id: "sts", label: "STS", group: "Security", icon: KeyRound },
   { id: "ssm", label: "SSM", group: "Management", icon: Settings2, native: "ssm" },
   { id: "logs", label: "CloudWatch Logs", group: "Management", icon: ScrollText, native: "logs" },

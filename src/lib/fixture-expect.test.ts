@@ -80,7 +80,7 @@ test("every failing check is listed, and a long value is cut", () => {
 });
 
 test("a failure in a service that holds secrets does not quote the response", () => {
-  for (const service of ["secretsmanager", "ssm", "kms"]) {
+  for (const service of ["secretsmanager", "ssm", "kms", "iam"]) {
     const f = fails(ex({ path: "SecretString", equals: "expected" }), { SecretString: "hunter2" }, service);
     assert.equal(f.length, 1);
     assert.ok(!f[0]!.includes("hunter2"));

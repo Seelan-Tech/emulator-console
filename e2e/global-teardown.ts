@@ -98,9 +98,64 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       leaks.push(`ssm parameter ${n}`);
       await call("ssm", "DeleteParameter", { Name: n });
     }
+    await sweepIam(call, leaks);
   } finally {
     await ctx.dispose();
   }
   if (leaks.length)
     throw new Error(`e2e tests leaked ${leaks.length} resource(s) (now removed):\n  ${leaks.join("\n  ")}`);
+}
+
+// IAM refuses to delete an entity that still has policies, keys or members, so each is emptied first.
+async function sweepIam(call: <T>(svc: string, op: string, input?: unknown) => Promise<T | null>, leaks: string[]) {
+  const mine = (n: string | undefined): n is string => !!n && PREFIX.test(n);
+  type Principal = { list: string; key: string; field: string; kind: string };
+  const kinds: Principal[] = [
+    { list: "ListRoles", key: "Roles", field: "RoleName", kind: "Role" },
+    { list: "ListUsers", key: "Users", field: "UserName", kind: "User" },
+    { list: "ListGroups", key: "Groups", field: "GroupName", kind: "Group" },
+  ];
+  for (const k of kinds) {
+    const out = (await call<Record<string, { [f: string]: string }[]>>("iam", k.list)) ?? {};
+    for (const name of (out[k.key] ?? []).map((x) => x[k.field]).filter(mine)) {
+      leaks.push(`iam ${k.kind.toLowerCase()} ${name}`);
+      const who = { [k.field]: name };
+      const attached = await call<{ AttachedPolicies?: { PolicyArn: string }[] }>(
+        "iam",
+        `ListAttached${k.kind}Policies`,
+        who,
+      );
+      for (const p of attached?.AttachedPolicies ?? [])
+        await call("iam", `Detach${k.kind}Policy`, { ...who, PolicyArn: p.PolicyArn });
+      const inline = await call<{ PolicyNames?: string[] }>("iam", `List${k.kind}Policies`, who);
+      for (const n of inline?.PolicyNames ?? []) await call("iam", `Delete${k.kind}Policy`, { ...who, PolicyName: n });
+      if (k.kind === "User") {
+        const keys = await call<{ AccessKeyMetadata?: { AccessKeyId: string }[] }>("iam", "ListAccessKeys", who);
+        for (const a of keys?.AccessKeyMetadata ?? [])
+          await call("iam", "DeleteAccessKey", { ...who, AccessKeyId: a.AccessKeyId });
+        const groups = await call<{ Groups?: { GroupName: string }[] }>("iam", "ListGroupsForUser", who);
+        for (const g of groups?.Groups ?? [])
+          await call("iam", "RemoveUserFromGroup", { ...who, GroupName: g.GroupName });
+      }
+      if (k.kind === "Group") {
+        const g = await call<{ Users?: { UserName: string }[] }>("iam", "GetGroup", who);
+        for (const u of g?.Users ?? []) await call("iam", "RemoveUserFromGroup", { ...who, UserName: u.UserName });
+      }
+      await call("iam", `Delete${k.kind}`, who);
+    }
+  }
+  const policies = await call<{ Policies?: { PolicyName: string; Arn: string }[] }>("iam", "ListPolicies", {
+    Scope: "Local",
+  });
+  for (const p of (policies?.Policies ?? []).filter((x) => mine(x.PolicyName))) {
+    leaks.push(`iam policy ${p.PolicyName}`);
+    const versions = await call<{ Versions?: { VersionId: string; IsDefaultVersion?: boolean }[] }>(
+      "iam",
+      "ListPolicyVersions",
+      { PolicyArn: p.Arn },
+    );
+    for (const v of versions?.Versions ?? [])
+      if (!v.IsDefaultVersion) await call("iam", "DeletePolicyVersion", { PolicyArn: p.Arn, VersionId: v.VersionId });
+    await call("iam", "DeletePolicy", { PolicyArn: p.Arn });
+  }
 }
