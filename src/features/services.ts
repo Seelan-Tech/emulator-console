@@ -41,7 +41,7 @@ export const SERVICES: ServiceMeta[] = [
   { id: "sfn", label: "Step Functions", group: "Compute", icon: Workflow, native: "sfn" },
   { id: "ec2", label: "EC2", group: "Compute", icon: Server },
   { id: "secretsmanager", label: "Secrets Manager", group: "Security", icon: Lock, native: "secrets" },
-  { id: "kms", label: "KMS", group: "Security", icon: KeySquare },
+  { id: "kms", label: "KMS", group: "Security", icon: KeySquare, native: "kms" },
   { id: "iam", label: "IAM", group: "Security", icon: Shield, native: "iam" },
   { id: "sts", label: "STS", group: "Security", icon: KeyRound },
   { id: "ssm", label: "SSM", group: "Management", icon: Settings2, native: "ssm" },

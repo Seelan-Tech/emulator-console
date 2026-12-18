@@ -29,6 +29,7 @@ test("main screens have no serious accessibility violations", async ({ page, tar
     ["CloudWatch Logs", `${target.base}/logs`],
     ["Parameter Store", `${target.base}/ssm`],
     ["IAM", `${target.base}/iam`],
+    ["KMS", `${target.base}/kms`],
     ["operations", `${target.base}/s/ssm`],
     ["fixtures", `/fixtures`],
     ["activity", `/activity`],
@@ -198,6 +199,58 @@ test("IAM screens are accessible", async ({ page, target, call }) => {
     await call("iam", "DeleteUser", { UserName: user }).catch(() => {});
     await call("iam", "DeleteGroup", { GroupName: group }).catch(() => {});
     await call("iam", "DeletePolicy", { PolicyArn: arn }).catch(() => {});
+  }
+});
+
+test("KMS screens are accessible", async ({ page, target, call }) => {
+  const name = uniq("e2e-kms-a11y");
+  const made: string[] = [];
+  const make = async (input: Record<string, unknown>) => {
+    const id = (await call("kms", "CreateKey", { Description: name, ...input })).KeyMetadata.KeyId as string;
+    made.push(id);
+    return id;
+  };
+  const sym = await make({ Tags: [{ TagKey: "k", TagValue: "v" }] });
+  await call("kms", "CreateAlias", { AliasName: `alias/${name}`, TargetKeyId: sym });
+  await call("kms", "CreateGrant", {
+    KeyId: sym,
+    GranteePrincipal: "arn:aws:iam::000000000000:user/emulator",
+    Operations: ["Encrypt", "Decrypt"],
+    Name: "a11y",
+  });
+  const sig = await make({ KeySpec: "ECC_NIST_P256", KeyUsage: "SIGN_VERIFY" });
+  const mac = await make({ KeySpec: "HMAC_256", KeyUsage: "GENERATE_VERIFY_MAC" });
+  const gone = await make({});
+  await call("kms", "ScheduleKeyDeletion", { KeyId: gone, PendingWindowInDays: 7 });
+  try {
+    const found: string[] = [];
+    const scan = async (label: string, theme: string, tabs: RegExp[]) => {
+      await page.waitForLoadState("networkidle");
+      for (const tab of tabs) {
+        await page.getByRole("tab", { name: tab }).click();
+        found.push(...(await violations(page)).map((v) => `[${theme}] ${label} ${String(tab)}: ${v}`));
+      }
+    };
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${target.base}/kms`);
+      await page.getByRole("checkbox").click();
+      await expect(page.getByRole("link", { name })).toBeVisible();
+      found.push(...(await violations(page)).map((v) => `[${theme}] list: ${v}`));
+      await page.goto(`${target.base}/kms/detail?id=${sym}`);
+      await scan("key", theme, [/^Overview/, /^Aliases/, /^Key policy/, /^Tags/, /^Grants/, /^Try it/, /^Delete/]);
+      await page.goto(`${target.base}/kms/detail?id=${sig}`);
+      await scan("signing key", theme, [/^Try it/]);
+      await page.goto(`${target.base}/kms/detail?id=${mac}`);
+      await scan("MAC key", theme, [/^Try it/]);
+      await page.goto(`${target.base}/kms/detail?id=${gone}`);
+      await scan("pending key", theme, [/^Overview/]);
+    }
+    expect(found).toEqual([]);
+  } finally {
+    await call("kms", "DeleteAlias", { AliasName: `alias/${name}` }).catch(() => {});
+    for (const id of made)
+      await call("kms", "ScheduleKeyDeletion", { KeyId: id, PendingWindowInDays: 7 }).catch(() => {});
   }
 });
 

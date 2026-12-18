@@ -47,6 +47,7 @@ Each service screen is a folder under `src/features`, with its routes under `src
 | `eventbridge` | Buses, rules and their targets, with the delivery check | [EventBridge](services/eventbridge.md) |
 | `ssm` | SSM Parameter Store: the path tree, parameters, versions and labels, tags | [Parameter Store](services/parameter-store.md) |
 | `iam` | IAM: roles, users, groups, policies and their versions, access keys, simulation, the delete cascade | [IAM](services/iam.md) |
+| `kms` | KMS: keys, aliases, key policies, rotation, grants, encrypt/decrypt, sign/verify and MACs, scheduled deletion | [KMS](services/kms.md) |
 | `logs` | CloudWatch Logs: groups, events with filter patterns, streams, sending events, retention and tags | [CloudWatch Logs](services/cloudwatch-logs.md) |
 | `kinesis` | Streams, records, shards, consumers and settings | [Kinesis](services/kinesis.md) |
 | `sfn` | State machines, executions, the diagram, and `sfn/designer` (the canvas, Code and Config views, Test and Run) | [Step Functions](services/step-functions.md) |
