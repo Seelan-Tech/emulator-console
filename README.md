@@ -30,7 +30,7 @@ The emulator also keeps everything in memory, so every restart wipes your resour
 
 ## What you get
 
-- **Native screens** for [S3](docs/services/s3.md), [DynamoDB](docs/services/dynamodb.md), [SQS](docs/services/sqs.md), [Lambda](docs/services/lambda.md), [SNS](docs/services/sns.md), [EventBridge](docs/services/eventbridge.md), [Kinesis](docs/services/kinesis.md), [Step Functions](docs/services/step-functions.md), [Secrets Manager](docs/services/secrets-manager.md), [CloudWatch Logs](docs/services/cloudwatch-logs.md) and [SSM Parameter Store](docs/services/parameter-store.md).
+- **Native screens** for [S3](docs/services/s3.md), [DynamoDB](docs/services/dynamodb.md), [SQS](docs/services/sqs.md), [Lambda](docs/services/lambda.md), [SNS](docs/services/sns.md), [EventBridge](docs/services/eventbridge.md), [Kinesis](docs/services/kinesis.md), [Step Functions](docs/services/step-functions.md), [Secrets Manager](docs/services/secrets-manager.md), [CloudWatch Logs](docs/services/cloudwatch-logs.md) and [SSM Parameter Store](docs/services/parameter-store.md) and [IAM](docs/services/iam.md).
 - **A state machine designer** to build Step Functions on a canvas, test a single state and watch a run.
 - **[Message flow](docs/message-flow.md)**: a diagram of how topics, queues, functions and rules connect, with a check that each subscription really delivers, and **Trace a message** to follow one through.
 - **[Fixtures](docs/fixtures.md)**: record what you do, replay it to rebuild state, add assertions, and export them as JSON to commit next to your code.

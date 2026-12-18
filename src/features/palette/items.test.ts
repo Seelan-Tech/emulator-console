@@ -5,6 +5,7 @@ import { test } from "vitest";
 import {
   actionItems,
   bucketItems,
+  iamItems,
   logGroupItems,
   navigationItems,
   operationItems,
@@ -47,6 +48,11 @@ test("resources link to their screens, with names encoded", () => {
   );
   assert.equal(secretItems(T, ["app/db"])[0]!.href, "/t/t1/secrets/detail?name=app%2Fdb");
   assert.equal(parameterItems(T, ["/app/db"])[0]!.href, "/t/t1/ssm/detail?name=%2Fapp%2Fdb");
+  assert.equal(
+    iamItems(T, [{ kind: "policy", name: "p", id: "arn:aws:iam::0:policy/p" }])[0]!.href,
+    "/t/t1/iam/detail?kind=policy&name=arn%3Aaws%3Aiam%3A%3A0%3Apolicy%2Fp",
+  );
+  assert.equal(iamItems(T, [{ kind: "role", name: "r" }])[0]!.href, "/t/t1/iam/detail?kind=role&name=r");
   assert.equal(logGroupItems(T, ["/aws/lambda/f"])[0]!.href, "/t/t1/logs/detail?name=%2Faws%2Flambda%2Ff");
   assert.equal(operationItems(T, { ssm: ["PutParameter"] })[0]!.href, "/t/t1/s/ssm/PutParameter");
 });

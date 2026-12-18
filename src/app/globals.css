@@ -105,3 +105,8 @@
     font-family: var(--font-mono);
   }
 }
+
+/* One Dark draws line numbers #7d8799 on #282c34, just under the 4.5:1 that text needs; a lighter grey passes. */
+.dark .cm-gutters {
+  color: #9ba6b8;
+}

@@ -28,6 +28,7 @@ test("main screens have no serious accessibility violations", async ({ page, tar
     ["Secrets Manager", `${target.base}/secrets`],
     ["CloudWatch Logs", `${target.base}/logs`],
     ["Parameter Store", `${target.base}/ssm`],
+    ["IAM", `${target.base}/iam`],
     ["operations", `${target.base}/s/ssm`],
     ["fixtures", `/fixtures`],
     ["activity", `/activity`],
@@ -139,6 +140,64 @@ test("a parameter's tabs are accessible", async ({ page, target, call }) => {
     expect(found).toEqual([]);
   } finally {
     await call("ssm", "DeleteParameter", { Name: name });
+  }
+});
+
+test("IAM screens are accessible", async ({ page, target, call }) => {
+  const role = uniq("e2e-iam-role");
+  const user = uniq("e2e-iam-user");
+  const group = uniq("e2e-iam-grp");
+  const pol = uniq("e2e-iam-pol");
+  const doc = JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [{ Effect: "Allow", Action: ["s3:GetObject"], Resource: "*" }],
+  });
+  const trust = JSON.stringify({
+    Version: "2012-10-17",
+    Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
+  });
+  const arn = (await call("iam", "CreatePolicy", { PolicyName: pol, PolicyDocument: doc })).Policy.Arn;
+  await call("iam", "CreateRole", {
+    RoleName: role,
+    AssumeRolePolicyDocument: trust,
+    Tags: [{ Key: "k", Value: "v" }],
+  });
+  await call("iam", "AttachRolePolicy", { RoleName: role, PolicyArn: arn });
+  await call("iam", "PutRolePolicy", { RoleName: role, PolicyName: "inl", PolicyDocument: doc });
+  await call("iam", "CreateUser", { UserName: user });
+  await call("iam", "CreateGroup", { GroupName: group });
+  await call("iam", "AddUserToGroup", { UserName: user, GroupName: group });
+  try {
+    const found: string[] = [];
+    const scan = async (label: string, theme: string, tabs: RegExp[]) => {
+      await page.waitForLoadState("networkidle");
+      for (const tab of tabs) {
+        await page.getByRole("tab", { name: tab }).click();
+        found.push(...(await violations(page)).map((v) => `[${theme}] ${label} ${String(tab)}: ${v}`));
+      }
+    };
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.goto(`${target.base}/iam`);
+      await scan("list", theme, [/^Roles/, /^Users/, /^Groups/, /^Policies/]);
+      await page.goto(`${target.base}/iam/detail?kind=role&name=${role}`);
+      await scan("role", theme, [/^Permissions/, /^Trust policy/, /^Details/, /^Test access/, /^Delete/]);
+      await page.goto(`${target.base}/iam/detail?kind=user&name=${user}`);
+      await scan("user", theme, [/^Permissions/, /^Groups/, /^Access keys/, /^Details/, /^Test access/, /^Delete/]);
+      await page.goto(`${target.base}/iam/detail?kind=group&name=${group}`);
+      await scan("group", theme, [/^Permissions/, /^Members/, /^Delete/]);
+      await page.goto(`${target.base}/iam/detail?kind=policy&name=${encodeURIComponent(arn)}`);
+      await scan("policy", theme, [/^Document/, /^Versions/, /^Attached to/, /^Delete/]);
+    }
+    expect(found).toEqual([]);
+  } finally {
+    await call("iam", "DetachRolePolicy", { RoleName: role, PolicyArn: arn }).catch(() => {});
+    await call("iam", "DeleteRolePolicy", { RoleName: role, PolicyName: "inl" }).catch(() => {});
+    await call("iam", "DeleteRole", { RoleName: role }).catch(() => {});
+    await call("iam", "RemoveUserFromGroup", { UserName: user, GroupName: group }).catch(() => {});
+    await call("iam", "DeleteUser", { UserName: user }).catch(() => {});
+    await call("iam", "DeleteGroup", { GroupName: group }).catch(() => {});
+    await call("iam", "DeletePolicy", { PolicyArn: arn }).catch(() => {});
   }
 });
 

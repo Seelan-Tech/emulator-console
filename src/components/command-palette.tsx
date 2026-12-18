@@ -13,6 +13,7 @@ import {
   fixtureItems,
   functionItems,
   GROUP_ORDER,
+  iamItems,
   logGroupItems,
   navigationItems,
   operationItems,
@@ -139,6 +140,28 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     () => swallow(callOp<{ Parameters?: { Name?: string }[] }>(tid!, "ssm", "DescribeParameters", {}, region)),
     !!tid,
   );
+  const iam = useScoped(
+    "iam",
+    async () => {
+      // One call per kind, in turn (the emulator drops parallel bursts); customer policies only, by ARN.
+      const roles = await swallow(callOp<{ Roles?: { RoleName?: string }[] }>(tid!, "iam", "ListRoles", {}, region));
+      const users = await swallow(callOp<{ Users?: { UserName?: string }[] }>(tid!, "iam", "ListUsers", {}, region));
+      const groups = await swallow(
+        callOp<{ Groups?: { GroupName?: string }[] }>(tid!, "iam", "ListGroups", {}, region),
+      );
+      const policies = await swallow(
+        callOp<{ Policies?: { PolicyName?: string; Arn?: string }[] }>(
+          tid!,
+          "iam",
+          "ListPolicies",
+          { Scope: "Local" },
+          region,
+        ),
+      );
+      return { roles, users, groups, policies };
+    },
+    !!tid,
+  );
   const ops = useQuery({
     queryKey: ["palette", "operations"],
     queryFn: () => api<Record<string, string[]>>("/api/operations"),
@@ -164,6 +187,17 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             ...secretItems(tid, names(secrets.data?.SecretList?.map((s) => s.Name))),
             ...logGroupItems(tid, names(logGroups.data?.logGroups?.map((g) => g.logGroupName))),
             ...parameterItems(tid, names(parameters.data?.Parameters?.map((p) => p.Name))),
+            ...iamItems(tid, [
+              ...names(iam.data?.roles?.Roles?.map((r) => r.RoleName)).map((name) => ({ kind: "role" as const, name })),
+              ...names(iam.data?.users?.Users?.map((u) => u.UserName)).map((name) => ({ kind: "user" as const, name })),
+              ...names(iam.data?.groups?.Groups?.map((g) => g.GroupName)).map((name) => ({
+                kind: "group" as const,
+                name,
+              })),
+              ...(iam.data?.policies?.Policies ?? [])
+                .filter((x) => x.PolicyName && x.Arn)
+                .map((x) => ({ kind: "policy" as const, name: x.PolicyName!, id: x.Arn })),
+            ]),
             ...operationItems(tid, ops.data ?? {}),
           ]
         : []),
@@ -183,6 +217,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     secrets.data,
     logGroups.data,
     parameters.data,
+    iam.data,
     ops.data,
   ]);
 
@@ -225,7 +260,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     open &&
     !!tid &&
     query.trim().length > 0 &&
-    [buckets, tables, queues, streams, fns, topics, secrets, logGroups, parameters].some((q) => q.isLoading);
+    [buckets, tables, queues, streams, fns, topics, secrets, logGroups, parameters, iam].some((q) => q.isLoading);
   let lastGroup = "";
 
   return (

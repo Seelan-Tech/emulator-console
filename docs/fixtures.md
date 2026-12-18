@@ -127,7 +127,7 @@ Each check has a `path` into the response (as in [`capture`](#variables)) and ex
 
 - A step has up to 20 checks, and all of them have to hold. `{{name}}` works in the expected values, so a check can compare with an id an earlier step [kept](#variables).
 - A check that does not hold fails the step. `retries` and `retryDelayMs` apply, so "the function becomes `Active` within a few seconds" is a step with `retries`, not a fixed pause. Use a read operation: a check that is retried runs the call again, and **Check** warns about one that changes state.
-- The failure says what was expected and what the response held (`Attributes.ApproximateNumberOfMessages: expected "0", got "2"`), cut to 120 characters. For `secretsmanager`, `ssm` and `kms` it never quotes the response. The History shows it like any failed step.
+- The failure says what was expected and what the response held (`Attributes.ApproximateNumberOfMessages: expected "0", got "2"`), cut to 120 characters. For `secretsmanager`, `ssm`, `kms` and `iam` (a new access key holds a secret) it never quotes the response. The History shows it like any failed step.
 - **Continue after a failed step** goes on after a failed assertion too, and the run still ends as failed.
 
 #### Adding an assertion

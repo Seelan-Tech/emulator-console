@@ -17,7 +17,15 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     table = uniq("pal-tbl"),
     topic = uniq("pal-top"),
     logGroup = `${uniq("pal-lg")}/web`,
-    parameter = `/${uniq("pal-ssm")}/host`;
+    parameter = `/${uniq("pal-ssm")}/host`,
+    iamRole = uniq("pal-iam-role");
+  await call("iam", "CreateRole", {
+    RoleName: iamRole,
+    AssumeRolePolicyDocument: JSON.stringify({
+      Version: "2012-10-17",
+      Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
+    }),
+  });
   await call("ssm", "PutParameter", { Name: parameter, Type: "String", Value: "x" });
   await call("logs", "CreateLogGroup", { logGroupName: logGroup });
   await call("s3", "CreateBucket", { Bucket: bucket });
@@ -91,6 +99,12 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/ssm\/detail\?name=%2Fpal-ssm-/);
 
+    await open(page);
+    await page.getByLabel("Search").fill(iamRole);
+    await expect(options(page).first()).toContainText("IAM role");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/iam\/detail\?kind=role&name=pal-iam-role-/);
+
     // any operation of any service, grouped separately
     await open(page);
     await page.getByLabel("Search").fill("ssm.PutPar");
@@ -145,5 +159,6 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     await call("sns", "DeleteTopic", { TopicArn }).catch(() => {});
     await call("logs", "DeleteLogGroup", { logGroupName: logGroup }).catch(() => {});
     await call("ssm", "DeleteParameter", { Name: parameter }).catch(() => {});
+    await call("iam", "DeleteRole", { RoleName: iamRole }).catch(() => {});
   }
 });
