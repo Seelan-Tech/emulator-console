@@ -18,7 +18,8 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     topic = uniq("pal-top"),
     logGroup = `${uniq("pal-lg")}/web`,
     parameter = `/${uniq("pal-ssm")}/host`,
-    iamRole = uniq("pal-iam-role");
+    iamRole = uniq("pal-iam-role"),
+    kmsAlias = uniq("pal-kms");
   await call("iam", "CreateRole", {
     RoleName: iamRole,
     AssumeRolePolicyDocument: JSON.stringify({
@@ -26,6 +27,8 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
       Statement: [{ Effect: "Allow", Principal: { Service: "lambda.amazonaws.com" }, Action: "sts:AssumeRole" }],
     }),
   });
+  const kmsKey = (await call("kms", "CreateKey", { Description: kmsAlias })).KeyMetadata.KeyId as string;
+  await call("kms", "CreateAlias", { AliasName: `alias/${kmsAlias}`, TargetKeyId: kmsKey });
   await call("ssm", "PutParameter", { Name: parameter, Type: "String", Value: "x" });
   await call("logs", "CreateLogGroup", { logGroupName: logGroup });
   await call("s3", "CreateBucket", { Bucket: bucket });
@@ -105,6 +108,12 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/iam\/detail\?kind=role&name=pal-iam-role-/);
 
+    await open(page);
+    await page.getByLabel("Search").fill(kmsAlias);
+    await expect(options(page).first()).toContainText("KMS key");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/kms/detail\\?id=${kmsKey}`));
+
     // any operation of any service, grouped separately
     await open(page);
     await page.getByLabel("Search").fill("ssm.PutPar");
@@ -160,5 +169,8 @@ test("command palette: hotkey, fuzzy search over pages, resources and operations
     await call("logs", "DeleteLogGroup", { logGroupName: logGroup }).catch(() => {});
     await call("ssm", "DeleteParameter", { Name: parameter }).catch(() => {});
     await call("iam", "DeleteRole", { RoleName: iamRole }).catch(() => {});
+    // a key cannot be deleted at once: its alias goes, and its deletion is scheduled
+    await call("kms", "DeleteAlias", { AliasName: `alias/${kmsAlias}` }).catch(() => {});
+    await call("kms", "ScheduleKeyDeletion", { KeyId: kmsKey, PendingWindowInDays: 7 }).catch(() => {});
   }
 });

@@ -14,6 +14,7 @@ import {
   functionItems,
   GROUP_ORDER,
   iamItems,
+  kmsItems,
   logGroupItems,
   navigationItems,
   operationItems,
@@ -162,6 +163,14 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     },
     !!tid,
   );
+  const kms = useScoped(
+    "kms",
+    () =>
+      swallow(
+        callOp<{ Aliases?: { AliasName?: string; TargetKeyId?: string }[] }>(tid!, "kms", "ListAliases", {}, region),
+      ),
+    !!tid,
+  );
   const ops = useQuery({
     queryKey: ["palette", "operations"],
     queryFn: () => api<Record<string, string[]>>("/api/operations"),
@@ -198,6 +207,12 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                 .filter((x) => x.PolicyName && x.Arn)
                 .map((x) => ({ kind: "policy" as const, name: x.PolicyName!, id: x.Arn })),
             ]),
+            ...kmsItems(
+              tid,
+              (kms.data?.Aliases ?? [])
+                .filter((a) => a.AliasName && a.TargetKeyId)
+                .map((a) => ({ name: a.AliasName!, id: a.TargetKeyId! })),
+            ),
             ...operationItems(tid, ops.data ?? {}),
           ]
         : []),
@@ -218,6 +233,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     logGroups.data,
     parameters.data,
     iam.data,
+    kms.data,
     ops.data,
   ]);
 
@@ -260,7 +276,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     open &&
     !!tid &&
     query.trim().length > 0 &&
-    [buckets, tables, queues, streams, fns, topics, secrets, logGroups, parameters, iam].some((q) => q.isLoading);
+    [buckets, tables, queues, streams, fns, topics, secrets, logGroups, parameters, iam, kms].some((q) => q.isLoading);
   let lastGroup = "";
 
   return (

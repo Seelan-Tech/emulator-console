@@ -164,6 +164,10 @@ export const iamItems = (
     return resource(tid, noun, e.name, `iam/detail?kind=${e.kind}&name=${encodeURIComponent(e.id ?? e.name)}`);
   });
 
+// A key is found by its alias; the link carries the key id.
+export const kmsItems = (tid: string, aliases: { name: string; id: string }[]) =>
+  aliases.map((a) => resource(tid, "KMS key", a.name, `kms/detail?id=${encodeURIComponent(a.id)}`));
+
 export function operationItems(tid: string, ops: Record<string, string[]>): PaletteItem[] {
   const out: PaletteItem[] = [];
   for (const s of SERVICES)

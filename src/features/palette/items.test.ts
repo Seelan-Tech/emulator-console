@@ -6,6 +6,7 @@ import {
   actionItems,
   bucketItems,
   iamItems,
+  kmsItems,
   logGroupItems,
   navigationItems,
   operationItems,
@@ -53,6 +54,8 @@ test("resources link to their screens, with names encoded", () => {
     "/t/t1/iam/detail?kind=policy&name=arn%3Aaws%3Aiam%3A%3A0%3Apolicy%2Fp",
   );
   assert.equal(iamItems(T, [{ kind: "role", name: "r" }])[0]!.href, "/t/t1/iam/detail?kind=role&name=r");
+  assert.equal(kmsItems(T, [{ name: "alias/app", id: "k-1" }])[0]!.href, "/t/t1/kms/detail?id=k-1");
+  assert.equal(kmsItems(T, [{ name: "alias/app", id: "k-1" }])[0]!.hint, "KMS key");
   assert.equal(logGroupItems(T, ["/aws/lambda/f"])[0]!.href, "/t/t1/logs/detail?name=%2Faws%2Flambda%2Ff");
   assert.equal(operationItems(T, { ssm: ["PutParameter"] })[0]!.href, "/t/t1/s/ssm/PutParameter");
 });
@@ -65,7 +68,8 @@ test("target-less pages only offer workspace navigation", () => {
 test("a service screen link uses the native route when there is one, else the operations list", () => {
   const nav = navigationItems(T);
   assert.equal(nav.find((i) => i.id === "nav:dynamodb")!.href, "/t/t1/dynamodb");
-  assert.equal(nav.find((i) => i.id === "nav:kms")!.href, "/t/t1/s/kms");
+  assert.equal(nav.find((i) => i.id === "nav:kms")!.href, "/t/t1/kms");
+  assert.equal(nav.find((i) => i.id === "nav:ec2")!.href, "/t/t1/s/ec2");
 });
 
 test("best match first within a group", () => {

@@ -99,6 +99,7 @@ export default async function globalTeardown(config: { projects: { use: { baseUR
       await call("ssm", "DeleteParameter", { Name: n });
     }
     await sweepIam(call, leaks);
+    await sweepKms(call, leaks);
   } finally {
     await ctx.dispose();
   }
@@ -157,5 +158,27 @@ async function sweepIam(call: <T>(svc: string, op: string, input?: unknown) => P
     for (const v of versions?.Versions ?? [])
       if (!v.IsDefaultVersion) await call("iam", "DeletePolicyVersion", { PolicyArn: p.Arn, VersionId: v.VersionId });
     await call("iam", "DeletePolicy", { PolicyArn: p.Arn });
+  }
+}
+
+// A KMS key cannot be deleted at once (the emulator keeps it, "pending deletion", for good). A key a test left behind
+// is one that is not pending: its alias is taken off and its deletion scheduled. A pending key is not a leak.
+async function sweepKms(call: <T>(svc: string, op: string, input?: unknown) => Promise<T | null>, leaks: string[]) {
+  const aliases = await call<{ Aliases?: { AliasName: string }[] }>("kms", "ListAliases", { Limit: 1000 });
+  for (const a of aliases?.Aliases ?? []) {
+    if (!PREFIX.test(a.AliasName.replace(/^alias\//, ""))) continue;
+    leaks.push(`kms alias ${a.AliasName}`);
+    await call("kms", "DeleteAlias", { AliasName: a.AliasName });
+  }
+  const keys = await call<{ Keys?: { KeyId: string }[] }>("kms", "ListKeys", { Limit: 1000 });
+  for (const k of keys?.Keys ?? []) {
+    const m = (
+      await call<{ KeyMetadata?: { KeyState?: string; Description?: string } }>("kms", "DescribeKey", {
+        KeyId: k.KeyId,
+      })
+    )?.KeyMetadata;
+    if (!m || m.KeyState === "PendingDeletion" || !PREFIX.test(m.Description ?? "")) continue;
+    leaks.push(`kms key ${k.KeyId} (${m.Description})`);
+    await call("kms", "ScheduleKeyDeletion", { KeyId: k.KeyId, PendingWindowInDays: 7 });
   }
 }
