@@ -309,6 +309,62 @@ test("user guide screenshots", async ({ page, target, call }) => {
     await p.waitForTimeout(400);
   };
 
+  // ---- Logs, SSM, IAM and KMS: a log group with a few lines, some parameters, a user and a key
+  const logGroup = "/demo/api";
+  await call("logs", "CreateLogGroup", { logGroupName: logGroup });
+  await call("logs", "PutRetentionPolicy", { logGroupName: logGroup, retentionInDays: 14 });
+  await call("logs", "CreateLogGroup", { logGroupName: "/demo/worker" });
+  await call("logs", "CreateLogStream", { logGroupName: logGroup, logStreamName: "api-1" });
+  const nowMs = Date.now();
+  await call("logs", "PutLogEvents", {
+    logGroupName: logGroup,
+    logStreamName: "api-1",
+    logEvents: [
+      { level: "INFO", msg: "server listening", port: 8080 },
+      { level: "INFO", msg: "GET /orders", status: 200, ms: 12 },
+      { level: "WARN", msg: "slow query", table: "demo-orders", ms: 840 },
+      { level: "INFO", msg: "POST /orders", status: 201, ms: 31 },
+      { level: "ERROR", msg: "payment failed", order: "o-1002", reason: "card declined" },
+      { level: "INFO", msg: "GET /orders/o-1002", status: 200, ms: 9 },
+    ].map((e, i) => ({ timestamp: nowMs - (6 - i) * 20_000, message: JSON.stringify(e) })),
+  });
+
+  const paramRoot = "/demo/app";
+  await call("ssm", "PutParameter", {
+    Name: `${paramRoot}/db-host`,
+    Type: "String",
+    Value: "db.internal",
+    Description: "Primary database host",
+  });
+  await call("ssm", "PutParameter", { Name: `${paramRoot}/regions`, Type: "StringList", Value: "us-east-1,eu-west-1" });
+  await call("ssm", "PutParameter", {
+    Name: `${paramRoot}/api-key`,
+    Type: "SecureString",
+    Value: "demo-api-key-0000",
+    Description: "Key for the payments API",
+  });
+  await call("ssm", "PutParameter", {
+    Name: `${paramRoot}/db-host`,
+    Type: "String",
+    Value: "db2.internal",
+    Overwrite: true,
+  });
+  await call("ssm", "PutParameter", { Name: "/demo/flags/new-checkout", Type: "String", Value: "on" });
+
+  await call("iam", "CreateUser", { UserName: "demo-ci" });
+  await call("iam", "CreateGroup", { GroupName: "demo-developers" });
+  await call("iam", "AddUserToGroup", { GroupName: "demo-developers", UserName: "demo-ci" });
+
+  const keyAlias = "alias/demo-app";
+  const keyId = (await call("kms", "CreateKey", { Description: "Encrypts the demo app's data" })).KeyMetadata
+    .KeyId as string;
+  await call("kms", "CreateAlias", { AliasName: keyAlias, TargetKeyId: keyId });
+  await call("kms", "CreateKey", {
+    Description: "Signs release manifests",
+    KeySpec: "ECC_NIST_P256",
+    KeyUsage: "SIGN_VERIFY",
+  });
+
   // ---- the recorder: do two real actions in the UI so the drawer has something to show
   await page.goto(`${base}/sqs`);
   await settle(page); // a click before the page has hydrated can be lost
@@ -467,6 +523,49 @@ test("user guide screenshots", async ({ page, target, call }) => {
     await shot(page, "flow-trace", theme);
     await page.getByRole("button", { name: "Trace a message" }).click();
     await tall(page, false);
+
+    // CloudWatch Logs
+    await page.goto(`${base}/logs`);
+    await expect(page.getByRole("link", { name: logGroup, exact: true })).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "logs-groups", theme);
+    await page.goto(`${base}/logs/detail?name=${encodeURIComponent(logGroup)}`);
+    await expect(page.getByTestId("log-event").filter({ hasText: "payment failed" })).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "logs-events", theme);
+
+    // SSM Parameter Store
+    await page.goto(`${base}/ssm`);
+    await page.getByRole("link", { name: "demo/", exact: true }).click();
+    await page.getByRole("link", { name: "app/", exact: true }).click();
+    await expect(page.getByRole("link", { name: "db-host", exact: true })).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "ssm-parameters", theme);
+    await page.goto(`${base}/ssm/detail?name=${encodeURIComponent(`${paramRoot}/db-host`)}`);
+    await expect(page.getByTestId("parameter-value")).toHaveText("db2.internal");
+    await settle(page);
+    await shot(page, "ssm-parameter", theme);
+
+    // IAM
+    await page.goto(`${base}/iam?tab=roles`);
+    await expect(page.getByRole("link", { name: "demo-reader-role", exact: true })).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "iam-roles", theme);
+    await page.goto(`${base}/iam/detail?kind=role&name=demo-reader-role`);
+    await expect(page.getByRole("heading", { name: "demo-reader-role" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("kinesis-read").first()).toBeVisible();
+    await settle(page);
+    await shot(page, "iam-role", theme);
+
+    // KMS
+    await page.goto(`${base}/kms`);
+    await expect(page.getByText("demo-app").first()).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "kms-keys", theme);
+    await page.goto(`${base}/kms/detail?id=${keyId}`);
+    await expect(page.getByRole("heading", { name: "demo-app" })).toBeVisible({ timeout: 30_000 });
+    await settle(page);
+    await shot(page, "kms-key", theme);
 
     // command palette
     await page.goto(`${base}/s3`);

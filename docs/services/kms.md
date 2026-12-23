@@ -4,6 +4,9 @@ _Since 0.6.0._
 
 **KMS** is where you make and use encryption keys. The list shows every key with its alias, state, type, description and age; **Create key** makes a new one, and the search box matches an alias, an ID or a description. Keys that are **pending deletion** are hidden until you tick **Show … pending deletion** (see [Deleting](#deleting)).
 
+![The keys](../images/kms-keys.png#gh-light-mode-only)
+![The keys](../images/kms-keys-dark.png#gh-dark-mode-only)
+
 ## Creating a key
 
 **Create key** asks for:
@@ -21,6 +24,9 @@ _Since 0.6.0._
 - **Grants**: a grant lets a principal (an IAM ARN) use the key for chosen operations without changing the key policy. **Create grant** offers the operations that fit the key's type; the bin **revokes** one.
 - **Try it**: use the key. See below.
 - **Delete**.
+
+![A key's overview](../images/kms-key.png#gh-light-mode-only)
+![A key's overview](../images/kms-key-dark.png#gh-dark-mode-only)
 
 A key that AWS made for a service (such as `alias/aws/ssm`, made when you store a `SecureString` parameter) shows **AWS managed**. You can open it and read its aliases and policy, but not change it.
 
