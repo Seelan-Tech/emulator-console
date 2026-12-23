@@ -4,9 +4,15 @@ _Since 0.6.0._
 
 **IAM** is where you see and change who can do what: **roles** (what a service such as Lambda or Step Functions assumes), **users** (with access keys), **groups** and the **policies** that give them permissions. The list has a tab for each; **Create** makes a new one, and the search box narrows the tab you are on.
 
+![The roles](../images/iam-roles.png#gh-light-mode-only)
+![The roles](../images/iam-roles-dark.png#gh-dark-mode-only)
+
 ## Roles
 
 Open a role to see its ARN and these tabs:
+
+![A role and its permissions](../images/iam-role.png#gh-light-mode-only)
+![A role and its permissions](../images/iam-role-dark.png#gh-dark-mode-only)
 
 - **Permissions**: the managed policies **attached** to the role (**Attach policy** offers your policies, or the AWS managed ones) and its **inline policies**, written on the role itself (**Add inline policy**, the pencil to edit, the bin to delete). **Detach** removes a managed policy without deleting it.
 - **Trust policy**: a table of who may assume the role, and the document in an editor. A trust policy must name a `Principal`; the screen says so before you save.

@@ -4,6 +4,9 @@ _Since 0.6.0._
 
 **SSM** (the sidebar entry, Systems Manager) opens **Parameter Store**: the configuration values and secrets your functions and services read by name. Names are paths such as `/app/db/host`, so the list works like folders.
 
+![The parameters of a folder](../images/ssm-parameters.png#gh-light-mode-only)
+![The parameters of a folder](../images/ssm-parameters-dark.png#gh-dark-mode-only)
+
 ## Parameters
 
 The list shows what is directly under the path you are in: **folders** (with how many parameters are below each) and the parameters themselves, each with its **Type**, **Version**, when it was last modified and its description. The path above the table (`All / app / db`) takes you back up. **Search all parameters** looks at every name at once, whatever folder you are in.
@@ -21,6 +24,9 @@ A name may use letters, digits and `. - _ /`, up to 15 levels deep. Parameters c
 ## A parameter
 
 Open one to see its ARN, version and tier.
+
+![A parameter and its value](../images/ssm-parameter.png#gh-light-mode-only)
+![A parameter and its value](../images/ssm-parameter-dark.png#gh-dark-mode-only)
 
 - **Value** shows the value (JSON is spread over lines). A **SecureString** stays hidden until you press **Reveal value**, and the console asks for it decrypted only then. **New version** stores a new value and description as the next version; the earlier ones stay in History.
 - **History** lists every version with its value and **Labels**. Pick a version, type a label (`prod`, `stable`) and press **Add label**; a label points at one version, and reading `/app/db/host:prod` gives that version's value. A SecureString's values are masked until you tick **Show values**.
