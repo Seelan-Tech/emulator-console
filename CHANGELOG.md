@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
 ### Added
 
 - A **KMS** screen: keys with their alias, state and type, **Create key** (symmetric, RSA, ECC and HMAC), enable and disable, automatic rotation, aliases, key policy, tags, grants and a **Try it** tab to encrypt and decrypt, sign and verify, or generate and check a MAC. Deleting a key schedules it (7 to 30 days), as KMS does, and a key pending deletion can be cancelled. Keys are in the command palette by alias. [Guide](docs/services/kms.md).
@@ -124,7 +126,8 @@ All notable changes to this project are documented here. The format is based on
 - Docker Compose stack: the emulator (pinned to a version and verified against AWS's signature, telemetry off by default) and the console, with its data in a SQLite file.
 - User guide in `docs/`.
 
-[Unreleased]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/Seelan-Tech/emulator-console/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.3.0...v0.4.0
