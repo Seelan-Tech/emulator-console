@@ -5,7 +5,7 @@
 **A local web console for the [AWS Emulator](https://github.com/aws/aws-emulator).**
 Browse and change resources, see how they connect, and rebuild your setup after every restart.
 
-[![Release](https://img.shields.io/github/v/release/Seelan-Tech/emulator-console?label=release)](https://github.com/Seelan-Tech/emulator-console/releases)
+[![Release](https://img.shields.io/github/v/release/Seelan-Tech/emulator-console?label=release&display_name=tag)](https://github.com/Seelan-Tech/emulator-console/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/Seelan-Tech/emulator-console/ci.yml?branch=main&label=CI)](https://github.com/Seelan-Tech/emulator-console/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Image](https://img.shields.io/badge/ghcr.io-emulator--console-2496ED?logo=docker&logoColor=white)](https://github.com/Seelan-Tech/emulator-console/pkgs/container/emulator-console)
