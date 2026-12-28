@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- S3 calls for a bucket that lives in another region than the selected one (the Region column, opening a bucket, deleting it) now follow the emulator's `PermanentRedirect` to the bucket's region. Emulators from 1.0.1421 refuse them otherwise, as AWS does.
+
 ## [0.6.0] - 2026-12-23
 
 ### Added
