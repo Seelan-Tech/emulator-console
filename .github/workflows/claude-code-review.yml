@@ -12,6 +12,8 @@ on:
 
 jobs:
   claude-review:
+    # Dependabot PRs get no repository Actions secrets, so the review would fail on an empty OAuth token.
+    if: github.actor != 'dependabot[bot]'
     # Optional: Filter by PR author
     # if: |
     #   github.event.pull_request.user.login == 'external-contributor' ||
@@ -36,8 +38,8 @@ jobs:
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The emulator-update workflow (github-actions) and Dependabot open PRs; without this the action refuses them.
-          allowed_bots: "github-actions,dependabot"
+          # The emulator-update workflow runs as github-actions; without this the action refuses its PRs.
+          allowed_bots: "github-actions"
           plugin_marketplaces: "https://github.com/anthropics/claude-code.git"
           plugins: "code-review@claude-code-plugins"
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
