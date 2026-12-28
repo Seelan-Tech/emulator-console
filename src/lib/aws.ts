@@ -82,7 +82,7 @@ const hasStreamBody = (out: unknown): out is { Body: StreamBody } =>
   "transformToByteArray" in out.Body &&
   typeof out.Body.transformToByteArray === "function";
 
-export async function run<T = unknown>(
+async function send<T>(
   conn: Conn,
   service: ServiceName,
   command: string,
@@ -111,5 +111,31 @@ export async function run<T = unknown>(
     return out as T;
   } finally {
     client.destroy();
+  }
+}
+
+// The emulator (from 1.0.1421) answers like AWS when an S3 call for a bucket goes through another region's endpoint:
+// 301 PermanentRedirect, naming the bucket's region ("The bucket is in this region: us-west-2. ..."). Older
+// emulators accepted any region.
+export function redirectRegion(e: unknown): string | undefined {
+  if (!(e instanceof Error) || e.name !== "PermanentRedirect") return undefined;
+  return /\bthis region: ([a-z0-9-]+)/i.exec(e.message)?.[1];
+}
+
+export async function run<T = unknown>(
+  conn: Conn,
+  service: ServiceName,
+  command: string,
+  input: unknown,
+  region = conn.region,
+): Promise<T> {
+  try {
+    return await send<T>(conn, service, command, input, region);
+  } catch (e) {
+    // The bucket lives elsewhere: repeat the call once in its region, so a bucket of another region than the
+    // selected one lists, opens and deletes like any other.
+    const there = service === "s3" ? redirectRegion(e) : undefined;
+    if (!there || there === region) throw e;
+    return send<T>(conn, service, command, input, there);
   }
 }
