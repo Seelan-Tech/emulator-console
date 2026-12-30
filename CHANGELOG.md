@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-29
+
+### Changed
+
+- Bumped the AWS Emulator to 1.0.1421 (from 1.0.1348 in 0.6.0). It enforces S3 regions as AWS does (see Fixed).
+- Updated Next.js to 15.5.31, a security release (middleware authorization bypass, Server Action and image optimizer denial of service), and the AWS SDK clients to 3.1197.
+
 ### Fixed
 
 - S3 calls for a bucket that lives in another region than the selected one (the Region column, opening a bucket, deleting it) now follow the emulator's `PermanentRedirect` to the bucket's region. Emulators from 1.0.1421 refuse them otherwise, as AWS does.
@@ -134,7 +141,8 @@ All notable changes to this project are documented here. The format is based on
 - Docker Compose stack: the emulator (pinned to a version and verified against AWS's signature, telemetry off by default) and the console, with its data in a SQLite file.
 - User guide in `docs/`.
 
-[Unreleased]: https://github.com/Seelan-Tech/emulator-console/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Seelan-Tech/emulator-console/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Seelan-Tech/emulator-console/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/Seelan-Tech/emulator-console/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/Seelan-Tech/emulator-console/compare/v0.4.0...v0.5.0
